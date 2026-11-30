@@ -12,10 +12,13 @@
      brighter version of that blue. */
   --red: #2a1216;
   --blue: #161a3c;
+  --yellow: #2a2a04;
   --green: #0f2b1a;
+  --purple: #2a042a;
+
   --bg: var(--green);
-  --bg-grad: linear-gradient(155deg, var(--red) 0%, var(--green) 40%, var(--green) 55%, var(--blue) 100%);
-  --accent: #7dff8c;
+  --bg-grad: linear-gradient(155deg, var(--red) 0%, var(--yellow) 25%, var(--green) 50%, var(--blue) 75%, var(--purple) 100%);
+  --accent: #aafada;
   --accent-rgb: 125, 255, 140;
   --tint-rgb: 112, 230, 120;
 
