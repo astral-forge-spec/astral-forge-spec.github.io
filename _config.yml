@@ -25,3 +25,5 @@ defaults:
 exclude:
   - README.md
   - vendor/bundle/
+
+theme: null

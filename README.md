@@ -5,7 +5,7 @@ built-in Jekyll only processes files that start with front matter (`---`),
 which is just the blog. Edit and push; GitHub builds it.
 
 ```
-index.html              Home: short intro + NashHack
+index.html              Home: short intro + After Hours (the game)
 research/index.html     Research
 exploring/index.html    Exploring: "Current" + the two newest posts (Jekyll)
 exploring/blog/index.html  Full post list (Jekyll)
@@ -16,7 +16,10 @@ _includes/post-entry.html  How a post looks in a list
 _config.yml             Jekyll settings (post URLs, Markdown, math)
 about/index.html        About + contact
 assets/css/style.css    Shared styles; section colors live at the top
-nashhack/index.html     NashHack rules (keep numbers in sync with the top of nashhack.js)
+afterhours/index.html   After Hours: how to play (no spoilers)
+assets/js/afterhours-world.js  After Hours world: rooms, items, stages, side quests
+assets/js/afterhours.js        After Hours engine: parser, saving, dance floor, rendering
+nashhack/index.html     NashHack, the older game: playable + rules (keep numbers in sync with the top of nashhack.js)
 assets/js/nashhack.js   NashHack game
 ```
 

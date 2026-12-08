@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>NashHack rules · Mike Mo</title>
+    <title>NashHack · Mike Mo</title>
     <meta name="description" content="How to play NashHack: matrix-game fights, a partner to protect, and ballroom heats.">
     <meta name="theme-color" content="#2a1216">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,11 +21,17 @@
     </nav>
 
     <header class="site-header">
-        <p class="site-title"><a href="/#nashhack-card">← back to the game</a></p>
-        <h1 class="name">NashHack rules</h1>
+        <p class="site-title"><a href="/">← home</a></p>
+        <h1 class="name">NashHack</h1>
     </header>
 
     <main class="rules">
+        <section class="card" id="nashhack-card">
+        <h2>Play</h2>
+        <p>A game-theoretic roguelike with a dance floor. Lead your partner, read your opponents. The rules are below. (The newer game, <a href="/#afterhours-card">After Hours</a>, is on the home page.)</p>
+        <div id="nashhack" class="nh" tabindex="0" aria-label="NashHack game"></div>
+        </section>
+
         <section class="card">
         <h2>The run</h2>
         <p>You and your partner go through six stages: three dungeons and three dance heats. Defeat The Ackermann to reach the Final, then finish as high as you can. 1st place makes you champions.</p>
@@ -208,5 +214,6 @@
         </section>
     </main>
     </div>
+    <script src="/assets/js/nashhack.js" defer></script>
 </body>
 </html>

@@ -17,8 +17,8 @@
   --purple: #2a042a;
 
   --bg: var(--green);
-  --bg-grad: linear-gradient(155deg, var(--red) 0%, var(--yellow) 25%, var(--green) 50%, var(--blue) 75%, var(--purple) 100%);
-  --accent: #aafada;
+  --bg-grad: linear-gradient(90deg, var(--red) 0%, var(--yellow) 40%, var(--green) 50%, var(--blue) 60%, var(--purple) 100%);
+  --accent: #caeaea;
   --accent-rgb: 125, 255, 140;
   --tint-rgb: 112, 230, 120;
 
@@ -43,9 +43,9 @@
 
 /* Exploring: dark moss, for wandering off the path */
 [data-section="exploring"] {
-  --bg: #151d17;
+  --bg: #201d17;
   --bg-grad: none;
-  --accent: #a6e08c;
+  --accent: #e6e08c;
   --accent-rgb: 166, 224, 140;
   --tint-rgb: 169, 198, 155;
 }
@@ -338,6 +338,16 @@ a.more:hover::before {
   font-size: 0.95rem;
   color: var(--muted);
   margin-right: 0.8em;
+}
+
+.facts{
+  display:grid;
+  grid-template-columns:max-content 1fr;
+  gap:.4em 1.5em
+}
+
+.facts dt{
+  font-weight:600
 }
 
 /* ------------------------------------------------------------------
@@ -641,3 +651,64 @@ a.more:hover::before {
   font-size: 0.95rem;
   color: var(--muted);
 }
+
+/* ------------------------------------------------------------------
+   After Hours (text adventure). Reuses the .nh panel and cards above;
+   the game renders into #afterhours (see /assets/js/afterhours.js).
+   ------------------------------------------------------------------ */
+
+.ah-log {
+  height: 24rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 0.4rem;
+  font-size: 0.97rem;
+  line-height: 1.5;
+  overscroll-behavior: contain;
+}
+.ah-l { margin: 0 0 0.45rem; }
+.ah-cmd { margin-top: 0.9rem; color: var(--accent); font-weight: 600; }
+.ah-room { margin-top: 0.2rem; margin-bottom: 0.15rem; font-weight: 700; color: var(--fg); }
+.ah-title { margin: 0.2rem 0 0.8rem; font-size: 1.25rem; font-weight: 700; color: var(--accent); }
+.ah-exits { font-size: 0.88rem; color: var(--muted); }
+.ah-dim { font-style: italic; color: var(--muted); }
+.ah-sense { font-style: italic; color: #c792ea; }
+.ah-warn { color: #f0a35e; }
+.ah-quest { color: #ffd86b; font-weight: 600; }
+.ah-good { color: #9fe08c; }
+.ah-announce { color: #8fd3ff; }
+
+.ah-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.ah-form:focus-within { border-color: rgba(var(--accent-rgb), 0.7); }
+.ah-prompt { color: var(--accent); font-weight: 700; }
+.ah-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 1rem;   /* 16px stops iOS zooming in on focus */
+}
+.ah-input::placeholder { color: var(--muted); opacity: 0.6; }
+
+.nh button.ah-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.ah-body { max-width: 36rem; margin: 0 auto; text-align: left; }
