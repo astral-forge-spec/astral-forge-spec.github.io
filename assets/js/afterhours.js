@@ -231,7 +231,7 @@
         G.stage = n;
         G.st = 0;
         G.evac = null;
-        G.hint = { lvl: 0, next: S.hintFirst || FIRST_HINT };
+        G.hint = { lvl: 0, next: FIRST_HINT };
         if (S.setup) S.setup();
         var keys = shuffle(Object.keys(S.quests || {}));
         var k = S.questCount[0] + rnd(S.questCount[1] - S.questCount[0] + 1);
@@ -590,7 +590,7 @@
         if (G.st >= G.hint.next && G.hint.lvl < S.hints.length) {
             say('You have a sense that ' + S.hints[G.hint.lvl], 'sense');
             G.hint.lvl++;
-            G.hint.next = G.st + (S.hintEvery || HINT_EVERY);
+            G.hint.next = G.st + HINT_EVERY;
         }
     }
 

@@ -23,6 +23,10 @@ var AH_WORLD = function (E) {
 
     function is(c, re) { return re.test(c.n); }
     function says(text) { return function () { E.say(text); }; }
+    // Once the Merchant has valued a thing, examining it reminds you of its shine.
+    function trinket(id, text) {
+        return function () { return text + ((E.flag('valued') || {})[id] ? ' (The Merchant said: ' + SHINE[VALUES[id] || 0] + ' shine.)' : ''); };
+    }
 
     /* --- Items ------------------------------------------------------------ */
 
@@ -47,11 +51,11 @@ var AH_WORLD = function (E) {
         chalk: { name: 'a piece of chalk', names: 'piece of chalk|chalk', desc: 'Good chalk. The smooth kind that people hoard.' },
 
         // Stage 3: trinkets the Merchant trades for
-        shell: { name: 'a spiral shell', names: 'spiral shell|shell|seashell', desc: 'A spiral shell. The spiral is logarithmic, of course.' },
-        glass: { name: 'a piece of sea glass', names: 'piece of sea glass|sea glass|glass', desc: 'Sea glass, worn smooth, the green of an old bottle.' },
-        watch: { name: 'a broken watch', names: 'broken watch|watch', desc: 'A pocket watch whose hands turn backwards, slowly.' },
-        compass: { name: 'a brass compass', names: 'brass compass|compass', desc: 'A brass compass. The needle points at you, wherever you stand.' },
-        starlight: { name: 'a jar of starlight', names: 'jar of starlight|starlight|jar', desc: 'A jam jar full of slow, silver light. It is warm.' },
+        shell: { name: 'a spiral shell', names: 'spiral shell|shell|seashell', desc: trinket('shell', 'A spiral shell. The spiral is logarithmic, of course.') },
+        glass: { name: 'a piece of sea glass', names: 'piece of sea glass|sea glass|glass', desc: trinket('glass', 'Sea glass, worn smooth, the green of an old bottle.') },
+        watch: { name: 'a broken watch', names: 'broken watch|watch', desc: trinket('watch', 'A pocket watch whose hands turn backwards, slowly.') },
+        compass: { name: 'a brass compass', names: 'brass compass|compass', desc: trinket('compass', 'A brass compass. The needle points at you, wherever you stand.') },
+        starlight: { name: 'a jar of starlight', names: 'jar of starlight|starlight|jar', desc: trinket('starlight', 'A jam jar full of slow, silver light. It is warm.') },
         ticket: { name: 'a ferry ticket', names: 'ferry ticket|ticket', desc: 'A paper ferry ticket. "ONE PASSAGE. THE HOTEL. SAILS AT HIGH WATER."' },
 
         // Stage 4
@@ -539,9 +543,17 @@ var AH_WORLD = function (E) {
     function phase() { return (E.st() + (E.flag('tideOff') || 0)) % 16; }
     function tide() { var p = phase(); return p <= 4 ? 'low' : p <= 7 ? 'rising' : p <= 12 ? 'high' : 'falling'; }
     var TIDE_ICON = { low: '▁', rising: '▃', high: '█', falling: '▆' };
+    function tideNext() {
+        var p = phase(), at = p < 5 ? 5 : p < 8 ? 8 : p < 13 ? 13 : 16;
+        return { turns: at - p, what: { 5: 'rising', 8: 'high', 13: 'falling', 16: 'low' }[at] };
+    }
 
     // What the Merchant thinks each thing is worth. Never shown to the player.
     var VALUES = { shell: 1, glass: 2, watch: 2, compass: 3, starlight: 4, calculator: 2, chalk: 1, glove: 0, exams: 0, keycard: 1 };
+    var SHINE = ['no', 'one', 'two', 'three', 'four'];
+    var MERCHANT_RULES = '"I count in shine," the Merchant says. "Show me a thing and I\'ll tell you its shine. The ferry ticket is five or six shine; ' +
+        'the dance shoes, four or five. Offer at least my price and it\'s yours, and I never give change. Come up one short and I\'ll tell you so. ' +
+        'Insult me three times and I close until the tide has gone all the way round." (Try "show shell to merchant", then "offer shell and watch for shoes".)';
     var REACT = ['doesn\'t even glance at it', 'shrugs', 'nods slowly', 'raises an eyebrow, interested',
         'goes very still and tries hard to look uninterested'];
 
@@ -565,8 +577,7 @@ var AH_WORLD = function (E) {
         var stock = E.flag('stock');
         if (is(c, /^(buy|purchase|ask|haggle|bargain|barter)\b/)) {
             if (is(c, /\b(ticket|shoes|price|cost)\b/) || is(c, /^(buy|purchase)\b/)) {
-                E.say('"Everything has a price," the Merchant says. "I have ' + (stock.length ? stock.map(function (k) { return k === 'ticket' ? 'a ferry ticket' : 'dance shoes'; }).join(' and ') : 'nothing left you need') +
-                    '. Show me what you carry. Then make an offer." (Try "show shell to merchant", or "offer shell and watch for ticket".)');
+                E.say(stock.length ? MERCHANT_RULES : '"I have nothing left that you need," the Merchant says.');
             } else {
                 E.say('"I answer questions about prices," the Merchant says. "Ask about the ticket. Or the shoes."');
             }
@@ -577,7 +588,10 @@ var AH_WORLD = function (E) {
             var id = E.findInv(what);
             if (!id) { E.say('You aren\'t carrying that.'); return true; }
             var v = VALUES[id] || 0;
-            E.say('You hold out ' + E.itemName(id) + '. The Merchant ' + REACT[Math.min(4, v)] + '.');
+            var valued = E.flag('valued') || {};
+            valued[id] = true;
+            E.flag('valued', valued);
+            E.say('You hold out ' + E.itemName(id) + '. The Merchant ' + REACT[Math.min(4, v)] + '. "' + SHINE[Math.min(4, v)].replace(/^./, function (ch) { return ch.toUpperCase(); }) + ' shine."');
             return true;
         }
         if (E.flag('refuse') > st) { E.say('The Merchant has turned their back. "Come back when the tide has gone all the way round."'); return true; }
@@ -669,7 +683,7 @@ var AH_WORLD = function (E) {
                            },
                            'lanterns': 'Paper lanterns, each with a different number painted on it. All primes.' },
                     people: { merchant: { names: 'merchant|trader|shopkeeper', desc: 'The Merchant: small, sharp-eyed, wrapped in many coats.',
-                                          talk: '"Everything has a price," the Merchant says. "Show me what you carry, then make an offer."' } },
+                                          talk: function () { return MERCHANT_RULES; } } },
                     act: merchant },
         t_fish: { name: 'Fishmonger\'s stand', area: 'Tidal Town', light: 'lit',
                   desc: function () {
@@ -767,15 +781,21 @@ var AH_WORLD = function (E) {
         { t: 'n to room 2n', f: function (n) { return 2 * n; } },
         { t: 'n to room 2n+1', f: function (n) { return 2 * n + 1; } }
     ];
-    var COACH_AT = [12, 26, 40];
-    var LIFT_FLOORS = ['h_lifthall', 'h_f1', 'h_f2', 'h_f3', 'h_roof', 'h_mezz'];
-    var LIFT_NAMES = ['Lobby', '1', '2', '3', 'Roof', 'Mezzanine'];
+    var LIFT_FLOORS = ['h_lifthall', 'h_f1', 'h_f2', 'h_f3', 'h_f4', 'h_roof', 'h_mezz'];
+    var LIFT_NAMES = ['Lobby', '1', '2', '3', '4', 'Roof', 'Mezzanine'];
     var LIFT_DISTS = [
-        [0.40, 0.30, 0.15, 0.08, 0.05, 0.02],   // mostly low
-        [0.05, 0.10, 0.15, 0.30, 0.35, 0.05],   // mostly high
-        [0.10, 0.08, 0.08, 0.09, 0.10, 0.55]    // mostly the mezzanine
+        [0.38, 0.27, 0.15, 0.08, 0.05, 0.05, 0.02],   // mostly low
+        [0.05, 0.08, 0.12, 0.20, 0.20, 0.30, 0.05],   // mostly high
+        [0.08, 0.07, 0.07, 0.08, 0.07, 0.08, 0.55]    // mostly the mezzanine
     ];
-    function floorOf(n) { return n < 10 ? 1 : n < 20 ? 2 : 3; }
+    function floorOf(n) { return n < 10 ? 1 : n < 20 ? 2 : n < 30 ? 3 : 4; }
+    function coaches() { return E.flag('coachAt') || []; }
+
+    function CONCIERGE() {
+        return '"Welcome, guest," the concierge says. "Your invitation says room ' + E.flag('room0') + ', though when the coaches arrive, everyone moves: listen to the announcements. ' +
+            'Your room is upstairs, and the ballroom key is waiting in it. The ballroom is on the Mezzanine, and only the lift goes there. The lift has moods; its lever sets them. ' +
+            'If you lose track of your room, ask me."';
+    }
 
     function callLift(idx) {
         return function (c) {
@@ -790,11 +810,11 @@ var AH_WORLD = function (E) {
     function corridor(f) {
         return {
             name: 'Guest corridor, floor ' + f, area: 'Hilbert\'s Hotel', light: 'lit',
-            desc: 'A carpeted corridor, endless in both directions. Doors numbered ' + (f === 1 ? '1 to 9' : f === 2 ? '10 to 19' : '20 to 29') +
+            desc: 'A carpeted corridor, endless in both directions. Doors numbered ' + (f === 1 ? '1 to 9' : (10 * (f - 1)) + ' to ' + (10 * f - 1)) +
                 ' line the walls, and then the numbers just keep going into the distance. The grand staircase and the lift are here. ' +
                 '(To visit a room: "go to room 7".)',
             exits: {}, note: 'the lift ("call lift")',
-            stairs: { up: f < 3 ? 'h_f' + (f + 1) : 'h_roof', down: f > 1 ? 'h_f' + (f - 1) : 'h_lobby' },
+            stairs: { up: f < 4 ? 'h_f' + (f + 1) : 'h_roof', down: f > 1 ? 'h_f' + (f - 1) : 'h_lobby' },
             see: { 'doors|door|numbers': 'Brass numbers. Behind most doors, someone is snoring. Behind some, someone is packing to move.',
                    'staircase|stairs': 'A grand staircase, deep red carpet.' },
             act: function (c) {
@@ -803,7 +823,7 @@ var AH_WORLD = function (E) {
                 if (!m) return false;
                 var n = +m[1];
                 if (n < 1) { E.say('There is no room ' + n + '. Even here.'); return true; }
-                if (n > 29) { E.say('Past 29 the numbers go on forever, but those rooms are "under renovation". Nobody you know is staying there.'); return true; }
+                if (n > 39) { E.say('Past 39 the numbers go on forever, but those rooms are "under renovation". Nobody you know is staying there.'); return true; }
                 if (floorOf(n) !== f) { E.say('Room ' + n + ' is on floor ' + floorOf(n) + '.'); return true; }
                 if (n === E.flag('myroom')) {
                     E.say('You open the door to room ' + n + '. It\'s yours: you can feel it.');
@@ -872,12 +892,17 @@ var AH_WORLD = function (E) {
                    see: { 'plaque|brass plaque': '"The lift has moods. Its lever chooses the mood. Remember where each mood takes you." Below it, smaller: "The ballroom is on the Mezzanine. Lift only."',
                           'chandelier': 'Thousands of crystals. Each one reflects a different room.' },
                    people: { concierge: { names: 'concierge|desk clerk|clerk', desc: 'A concierge with perfect posture and no visible pupils.',
-                                          talk: '"Welcome back, guest of room 3. Or whichever room you are in now. When the coaches arrive, everyone moves; listen to the announcements. The ballroom key is in your room. The ballroom itself is on the Mezzanine. The lift has moods."' } },
+                                          talk: function () { return CONCIERGE(); } } },
+                   act: function (c) {
+                       if (!is(c, /^ask\b/) || !is(c, /\b(concierge|clerk|room|number)\b/)) return false;
+                       E.say('The concierge runs a finger down the ledger. "Tonight you are in room ' + E.flag('myroom') + ', guest. For now."');
+                       return true;
+                   },
                    enter: function () {
                        if (E.flag('gotNotebook')) return;
                        E.flag('gotNotebook', true);
                        E.give('notebook', true);
-                       E.say('The concierge slides a little notebook across the desk. "For keeping track, guest. Guests do lose track." (You take the notebook.)');
+                       E.say(CONCIERGE() + ' The concierge slides a little notebook across the desk. "For keeping track. Guests do lose track." (You take the notebook.)');
                    } },
         h_lifthall: { name: 'Lift hall', area: 'Hilbert\'s Hotel', light: 'lit',
                       desc: 'A hall of brass and mirrors. One lift, with a call button. The lobby is south.',
@@ -909,7 +934,7 @@ var AH_WORLD = function (E) {
                       E.go(LIFT_FLOORS[i]);
                       return true;
                   } },
-        h_f1: corridor(1), h_f2: corridor(2), h_f3: corridor(3),
+        h_f1: corridor(1), h_f2: corridor(2), h_f3: corridor(3), h_f4: corridor(4),
         h_myroom: { name: 'Your room', area: 'Hilbert\'s Hotel', light: 'lit',
                     desc: 'A small room that feels like yours: your posters, your messy desk, your pillow. A garment bag hangs on the door. The corridor is outside.',
                     exits: { out: function () { E.go('h_f' + E.flag('myfloor')); } },
@@ -922,18 +947,18 @@ var AH_WORLD = function (E) {
                     } },
         h_roof: { name: 'Roof garden', area: 'Hilbert\'s Hotel', light: 'lit',
                   desc: 'A roof garden among the stars. Far across the sea, the lights of the tidal town. The staircase goes down; the lift is here.',
-                  exits: {}, note: 'the lift ("call lift")', stairs: { down: 'h_f3' }, act: callLift(4),
+                  exits: {}, note: 'the lift ("call lift")', stairs: { down: 'h_f4' }, act: callLift(5),
                   see: { 'stars': 'Close enough to touch. You don\'t. It seems rude.', 'town|sea': 'The two moons are setting over the town.' } },
         h_mezz: { name: 'Mezzanine', area: 'Hilbert\'s Hotel', light: 'lit',
-                  desc: 'A gilded antechamber. Two identical doors, LEFT and RIGHT. Music leaks from behind one of them. Two identical bellhops, twins, stand one by each door. The lift is behind you.',
+                  desc: 'A gilded antechamber. Two identical doors, LEFT and RIGHT. Music leaks from behind one of them. Two identical bellhops, twins, stand one by each door. Between them, a brass sign: "ONE OF US ALWAYS TELLS THE TRUTH. ONE OF US ALWAYS LIES." The lift is behind you.',
                   exits: {}, note: 'the lift ("call lift")', people: {
-                      left: { names: 'left twin|left bellhop', desc: 'A bellhop in red. Exactly like the other one.', talk: '"Ask me one question, guest. Only one, between the two of us. One of us always lies, of course."' },
-                      right: { names: 'right twin|right bellhop', desc: 'A bellhop in red. Exactly like the other one.', talk: '"Ask me one question, guest. Only one, between the two of us. One of us always lies, of course."' },
+                      left: { names: 'left twin|left bellhop', desc: 'A bellhop in red. Exactly like the other one.', talk: '"Ask me one question, guest. Only one, between the two of us. One of us always tells the truth, and one of us always lies."' },
+                      right: { names: 'right twin|right bellhop', desc: 'A bellhop in red. Exactly like the other one.', talk: '"Ask me one question, guest. Only one, between the two of us. One of us always tells the truth, and one of us always lies."' },
                       both: { names: 'twins|bellhops|bellhop|twin', desc: 'Identical twins. One always tells the truth; one always lies. They will answer one question, together.',
                               talk: '"One question, guest. Ask the left one or the right one." (Try: ask left twin which door leads to the ballroom.)' }
                   },
                   see: { 'doors|door|left door|right door': 'Two identical doors, each with a brass keyhole. Music behind one of them. You can\'t tell which.' },
-                  act: function (c) { return callLift(5)(c) || twins(c) || mezzDoor(c); } },
+                  act: function (c) { return callLift(6)(c) || twins(c) || mezzDoor(c); } },
         h_bar: { name: 'Lounge bar', area: 'Hilbert\'s Hotel', light: 'dim',
                  desc: 'A low-lit lounge. A pianist plays a slow standard on a grand piano. The lobby is east.',
                  exits: { e: 'h_lobby' },
@@ -1083,7 +1108,7 @@ var AH_WORLD = function (E) {
         name: 'The Tidal Town', short: 'Tidal Town', start: 't_pier',
         intro: 'You wake up on a wooden pier, in a seaside town you have never seen. The air smells of salt. There are two moons in the sky. Nobody here has heard of CMU.',
         setup: function () {
-            E.flag('tideOff', 10);   // you arrive at high water, just as a ferry is leaving
+            E.flag('tideOff', E.rnd(16));   // you wake up at a random point of the tide
             E.flag('stock', ['ticket', 'shoes']);
             E.flag('price', { ticket: 5 + E.rnd(2), shoes: 4 + E.rnd(2) });
             E.flag('patience', 3);
@@ -1109,12 +1134,12 @@ var AH_WORLD = function (E) {
                 if (p >= 5) E.say('Water is pouring into the cave.', 'warn');
             }
         },
-        status: function () { var t = tide(); return 'Tide <b>' + t + ' ' + TIDE_ICON[t] + '</b>'; },
+        status: function () { var t = tide(), nx = tideNext(); return 'Tide <b>' + t + ' ' + TIDE_ICON[t] + '</b> · ' + nx.what + ' in ' + nx.turns; },
         hints: [
             '…you don\'t belong in this town. You are supposed to be somewhere tonight.',
-            '…the boats only come when the water is high. And you\'ll want proper shoes for tonight.',
-            '…you need a ferry ticket. The Merchant sells everything; the lighthouse keeps what was left behind.',
-            '…get a ticket and board the ferry at the pier at high water. The Merchant also has dance shoes.'
+            '…the boats only come when the water is high. The lighthouse keeper left something behind in the logbook.',
+            '…the Merchant counts in shine, and will tell you what each of your things is worth. You\'ll want the dance shoes on that stall.',
+            '…you should get a ferry ticket, any way you can, and board the ferry at the pier at high water.'
         ],
         questCount: [2, 3],
         quests: {
@@ -1142,13 +1167,17 @@ var AH_WORLD = function (E) {
         }
     }, {
         name: 'Hilbert\'s Hotel', short: 'Hotel', start: 'h_dock',
-        intro: 'The ferry docks at a grand hotel on an endless shore. The social is tonight, in the hotel ballroom. Your invitation says: "Guest of Room 3".',
+        intro: 'The ferry docks at a grand hotel on an endless shore. The social is tonight, in the hotel ballroom. Your invitation names the room you\'re staying in.',
         setup: function () {
             var ops = E.shuffle([0, 1, 2, 3]).slice(0, 3);
             E.flag('ops', ops);
-            E.flag('myroom', 3);
+            var room0 = 1 + E.rnd(7);   // 7 is the largest start that keeps every room under 40
+            E.flag('room0', room0);
+            E.flag('myroom', room0);
             E.flag('wrong', 0);
-            E.flag('notes', ['Invitation: "Guest of Room 3".']);
+            E.flag('notes', ['Invitation: "Guest of Room ' + room0 + '".']);
+            var first = 9 + E.rnd(6);
+            E.flag('coachAt', [first, first + 11 + E.rnd(6), first + 22 + E.rnd(10)]);
             E.flag('lever', 0);
             E.flag('levermap', E.shuffle([0, 1, 2]));
             E.flag('lfloor', 0);
@@ -1159,7 +1188,7 @@ var AH_WORLD = function (E) {
             E.place('h_myroom', 'bkey');
         },
         tick: function () {
-            var k = COACH_AT.indexOf(E.st());
+            var k = coaches().indexOf(E.st());
             if (k < 0) return;
             var op = OPS[E.flag('ops')[k]];
             E.flag('myroom', op.f(E.flag('myroom')));
@@ -1169,22 +1198,22 @@ var AH_WORLD = function (E) {
         },
         act: function (c) {
             if (!/\broom \d+/.test(c.n) || /^h_f/.test(E.room().id)) return false;
-            E.say('The guest rooms are upstairs, along the corridors on floors 1 to 3.');
+            E.say('The guest rooms are upstairs, along the corridors on floors 1 to 4.');
             return true;
         },
         status: function () {
-            var n = COACH_AT.filter(function (t) { return E.st() >= t; }).length;
-            return 'Coaches <b>' + n + '/' + COACH_AT.length + '</b> · Wrong rooms <b>' + (E.flag('wrong') || 0) + '/3</b>';
+            var n = coaches().filter(function (t) { return E.st() >= t; }).length;
+            return 'Coaches <b>' + n + '/' + coaches().length + '</b> · Wrong rooms <b>' + (E.flag('wrong') || 0) + '/3</b>';
         },
         hints: [
-            '…someone is waiting for you in this hotel, tonight.',
-            '…your room holds what you need. Keep track of your number as the coaches arrive.',
-            '…the ballroom key is in your room. The ballroom is on the Mezzanine, and only the lift goes there.',
-            '…at the Mezzanine, ask either twin what the other would say, then open the other door.'
+            '…the concierge in the lobby knows where you belong.',
+            '…the ballroom key is in your room, and the ballroom is on the Mezzanine. Only the lift goes there.',
+            '…the lift\'s lever changes where it tends to go. Pay attention to where each setting takes you.',
+            '…the key opens both doors on the Mezzanine, but only one leads to the music. The twins know which, and one well-chosen question is enough.'
         ],
         questCount: [3, 4],
         quests: {
-            keyreturn: { rooms: ['h_f1', 'h_f2', 'h_f3'],
+            keyreturn: { rooms: ['h_f1', 'h_f2', 'h_f3', 'h_f4'],
                          prompt: function () {
                              var k = 1 + E.rnd(9);
                              E.flag('qkey', 2 * k + 1);
@@ -1225,7 +1254,6 @@ var AH_WORLD = function (E) {
         intro: 'The ballroom doors swing shut behind you. Music, warm light, the smell of floor polish. Tonight there is a social, and you are, somehow, on the guest list.',
         setup: function () { E.flag('glance', null); },
         tick: social,
-        hintFirst: 12, hintEvery: 15,
         hints: [
             '…a mirror would tell you the truth about how you look.',
             '…when someone glances your way, you should ask them to dance.',
