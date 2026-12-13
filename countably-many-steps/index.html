@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en" data-section="home">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>How to play Countably Many Steps · Mike Mo</title>
+    <meta name="description" content="How to play Countably Many Steps: commands, dancing, and saving. No spoilers.">
+    <meta name="theme-color" content="#2a1216">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400..700;1,400..700&display=swap">
+    <link rel="stylesheet" href="/assets/css/style.css">
+</head>
+<body>
+    <div class="wrap">
+    <nav class="site-nav">
+        <a href="/">Home</a>
+        <a href="/research/">Research</a>
+        <a href="/exploring/">Exploring</a>
+        <a href="/about/">About</a>
+    </nav>
+
+    <header class="site-header">
+        <p class="site-title"><a href="/">← home</a></p>
+        <h1 class="name">Countably Many Steps</h1>
+    </header>
+
+    <main class="rules">
+        <section class="card">
+        <h2>How to play</h2>
+        <p>Countably Many Steps is an interactive fiction: you read what happens, type what you want to do, and press Enter. There are a few other things in it too. The game is on the <a href="/#cms-card">home page</a>.</p>
+        <p>Commands are mostly plain English. You can say <code>go north</code> or just <code>n</code>, and <code>look at the sign</code> or just <code>x sign</code>. If something doesn't work, try saying it more simply. This page has no spoilers.</p>
+        <p>Each stage starts with a title screen showing a few commands you'll probably need. Press Enter, or click the screen, to begin.</p>
+        </section>
+
+        <section class="card">
+        <h2>Commands</h2>
+        <table>
+            <tr><th>Command</th><th>Short</th><th>What it does</th></tr>
+            <tr><td><code>north</code>, <code>south</code>, <code>east</code>, <code>west</code></td><td><code>n</code> <code>s</code> <code>e</code> <code>w</code></td><td>Walk that way. <code>go north</code> works too.</td></tr>
+            <tr><td><code>northeast</code>, <code>northwest</code>, <code>southeast</code>, <code>southwest</code></td><td><code>ne</code> <code>nw</code> <code>se</code> <code>sw</code></td><td>Walk diagonally, where there's a way.</td></tr>
+            <tr><td><code>look</code></td><td><code>l</code></td><td>Describe where you are again.</td></tr>
+            <tr><td><code>examine [thing]</code></td><td><code>x [thing]</code></td><td>Look closely at something. <code>look at</code> and <code>read</code> work too.</td></tr>
+            <tr><td><code>get [item]</code></td><td><code>take</code>, <code>pick up</code></td><td>Pick something up.</td></tr>
+            <tr><td><code>inventory</code></td><td><code>i</code></td><td>List what you're carrying.</td></tr>
+            <tr><td><code>open [thing]</code></td><td></td><td>Open a door, or anything else that opens.</td></tr>
+            <tr><td><code>enter</code></td><td><code>go in</code></td><td>Go inside, for example into a shop.</td></tr>
+            <tr><td><code>leave</code></td><td></td><td>Step back outside.</td></tr>
+            <tr><td><code>use [item]</code></td><td></td><td>Use something you're carrying. <code>put [item] on [thing]</code> works too.</td></tr>
+            <tr><td><code>give [item]</code></td><td></td><td>Give an item to the person who needs it.</td></tr>
+            <tr><td><code>wear [item]</code></td><td><code>put on</code></td><td>Put something on.</td></tr>
+            <tr><td><code>say [words]</code></td><td></td><td>Say something out loud.</td></tr>
+            <tr><td><code>ask [someone] [question]</code></td><td></td><td>Ask someone a question, in your own words.</td></tr>
+            <tr><td><code>ask [someone] to dance</code></td><td></td><td>Ask for a dance. <code>ask him</code>, <code>ask her</code>, <code>ask them</code> and names all work.</td></tr>
+            <tr><td><code>wait</code></td><td><code>z</code></td><td>Let a moment pass.</td></tr>
+            <tr><td><code>help</code></td><td></td><td>Show the commands for the current stage.</td></tr>
+            <tr><td><code>restart</code></td><td></td><td>Start over from the very beginning. Type it twice to confirm.</td></tr>
+        </table>
+        <p>Some people you meet will explain their own games, and tell you how to make your moves. In a shop, <code>rules</code> repeats them and <code>look</code> shows the board again.</p>
+        </section>
+
+        <section class="card">
+        <h2>Dancing</h2>
+        <p>The dance is turn-based: every key you press is one beat. The music is one of a waltz, a rumba or a mambo, and it lasts 36 beats.</p>
+        <table>
+            <tr><th>Dance</th><th>Rhythm</th><th>On the floor</th></tr>
+            <tr><td>Waltz</td><td>Q Q Q, twelve times</td><td>Couples travel around the room, counterclockwise.</td></tr>
+            <tr><td>Rumba</td><td>S - Q Q, nine times</td><td>Couples stay in their own spot and sway back and forth.</td></tr>
+            <tr><td>Mambo</td><td>Q Q S -, nine times</td><td>Couples stay in their own spot and sway back and forth.</td></tr>
+        </table>
+        <p>A quick (Q) is one beat and a slow (S) is two. The timeline above the floor shows the rhythm, with the current beat highlighted.</p>
+        <ul>
+            <li>On a Q, or on the first beat of an S, <b>step</b>: an arrow key steps one tile that way, and Space steps in place.</li>
+            <li>On the second beat of an S, shown as <b>-</b>, <b>wait</b>: press Z.</li>
+        </ul>
+        <table>
+            <tr><th>Keys</th><th>Buttons</th><th>Action</th></tr>
+            <tr><td>Arrows, WASD or hjkl</td><td>← ↑ ↓ →</td><td>Step one tile that way</td></tr>
+            <tr><td>Space</td><td>Step in place</td><td>Step without traveling</td></tr>
+            <tr><td>Z or .</td><td>Wait</td><td>Hold the second beat of a slow</td></tr>
+        </table>
+        <p class="muted">Click the dance floor first so it receives your keys. On a phone, use the buttons.</p>
+        <h3>Lead or follow</h3>
+        <p>You choose before you dance. Your couple is drawn in the middle of a tile: the leader is the blue dot, the follower the pink one, and yours is outlined in white.</p>
+        <ul>
+            <li><b>Lead:</b> you choose every step.</li>
+            <li><b>Follow:</b> each beat, your partner's lead is shown above the floor and as an arrow on it. Matching it is free. Doing anything else on a step beat is a back-lead: the couple goes your way, at the cost of half a life. Sometimes your leader leads without looking, and a back-lead is the better deal.</li>
+        </ul>
+        <h3>Lives</h3>
+        <p>You have 3 lives. Each of these costs one:</p>
+        <ul>
+            <li>stepping on a wait beat, or waiting on a step beat;</li>
+            <li>stepping into a wall or another couple;</li>
+            <li>letting another couple step into you.</li>
+        </ul>
+        <p>You lose at most one life per beat. A dashed circle shows where a couple will step next, and a small amber arrow marks a couple that is about to drift one tile at the start of the next phrase. If you run out of lives, your partner leaves you mid-dance.</p>
+        </section>
+
+        <section class="card">
+        <h2>Losing and saving</h2>
+        <p>Some mistakes send you back to the beginning of the stage you're on, never further. Your current stage is saved in your browser, so if you reload the page you'll pick up at the start of that stage. Type <code>restart</code> to start over from the very beginning.</p>
+        </section>
+    </main>
+    </div>
+</body>
+</html>

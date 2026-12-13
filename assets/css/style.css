@@ -651,3 +651,173 @@ a.more:hover::before {
   font-size: 0.95rem;
   color: var(--muted);
 }
+
+/* ------------------------------------------------------------------
+   Countably Many Steps (the game in the home page's #cms-card)
+   /assets/js/cms.js renders into #cms: a scrolling story panel that
+   swaps with a canvas (stage title screens and the dance floor),
+   a dance HUD and buttons, and one typing line.
+   ------------------------------------------------------------------ */
+
+.cms {
+  padding: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 1rem;
+  font-variant-numeric: lining-nums;
+  outline: none;
+}
+
+.cms:focus-visible { box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.5); }
+
+.cms-screen {
+  position: relative;
+  height: clamp(26rem, 66vh, 32rem);
+}
+
+/* While dancing, the screen takes the floor's 13 x 9 shape. */
+.cms-dancing .cms-screen { height: auto; aspect-ratio: 13 / 9; }
+
+.cms-out {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+  line-height: 1.55;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.cms-out p { margin: 0 0 0.75em; }
+.cms-out code, .cms-links code { font-family: var(--mono); font-size: 0.85em; color: var(--accent); }
+.cms-out a { font-weight: 600; }
+
+.cms-out .cms-cmd   { margin-top: 1.1em; color: var(--accent); font-weight: 600; }
+.cms-out .cms-place { margin: 1em 0 0.2em; font-weight: 700; color: color-mix(in srgb, var(--fg) 75%, var(--accent)); }
+.cms-out .cms-cmd + .cms-place { margin-top: 0.4em; }
+.cms-out .cms-exits { color: var(--muted); font-size: 0.95rem; }
+.cms-out .cms-hint  { color: var(--muted); font-style: italic; }
+.cms-out .cms-group { padding-left: 0.8rem; border-left: 2px solid rgba(var(--accent-rgb), 0.45); }
+
+/* MIKENIAC's screen, and anything else printed by a machine */
+.cms-out .cms-term {
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  color: #9fe6b0;
+}
+
+.cms-pre {
+  margin: 0 0 0.9em;
+  padding: 0.6rem 0.8rem;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.cms-code  { color: #9fe6b0; }
+.cms-board { font-size: 0.95rem; color: var(--fg); }
+
+.cms-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.cms-canvas[hidden], .cms-out[hidden] { display: none; }
+
+.cms-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--rule);
+}
+.cms-form[hidden] { display: none; }
+
+.cms-prompt {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cms-prompt:empty { display: none; }
+
+.cms-in {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+  caret-color: var(--accent);
+}
+.cms-in::placeholder { color: var(--muted); font-style: italic; }
+
+.cms button {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cms button:hover { background: rgba(var(--accent-rgb), 0.16); }
+
+/* The dance */
+.cms-hud { margin-top: 0.6rem; font-size: 0.95rem; }
+.cms-hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1.2rem;
+  color: var(--muted);
+}
+.cms-hud-row b { color: var(--fg); }
+
+.cms-heart { color: #f2a7c3; font-size: 1.1rem; letter-spacing: 0.1em; }
+.cms-heart.cms-empty { color: rgba(255, 255, 255, 0.18); }
+.cms-heart.cms-half {
+  background: linear-gradient(90deg, #f2a7c3 50%, rgba(255, 255, 255, 0.18) 50%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cms-timeline {
+  margin: 0.4rem 0;
+  font-family: var(--mono);
+  font-size: 1.05rem;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.cms-timeline .cms-done { opacity: 0.4; }
+.cms-timeline .cms-now {
+  padding: 0 0.25em;
+  border-radius: 4px;
+  background: rgba(var(--accent-rgb), 0.22);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.cms-cue b { color: #8ea0ff; }
+.cms-msg   { min-height: 1.5em; color: #ff9b9b; font-size: 0.9rem; }
+
+.cms-pad { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.cms-pad[hidden] { display: none; }
+.cms-pad button[aria-label] { min-width: 44px; font-family: var(--mono); }
+.cms-key { margin-left: 0.3em; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+
+.cms-links { margin-top: 1rem; }
+
+.rules code { font-family: var(--mono); font-size: 0.85em; color: var(--accent); }
