@@ -7,3 +7,6 @@
 /.sass-cache/
 /.jekyll-cache/
 /.jekyll-metadata
+
+# Old versions of blog post just for me
+/_blog_post_old
