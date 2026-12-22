@@ -244,16 +244,24 @@
             front: 'A shop hung with ribbons and lace that ripple in the doorway like a curtain. Spools of shoelaces in every color fill the window. The door is open.',
             owner: 'the lacemaker',
             inside: 'Spools everywhere. Red, orange, yellow, green, blue, purple. The lacemaker sits at a wooden loom, working without looking. On the counter is a pair of dance shoes with no laces in them yet.' },
-        '0,1': { closed: true, name: 'Well-Tempered Repairs',
-            front: 'A piano repair shop. In the window, an upright piano with its front taken off, every hammer visible. A sign on the door: CLOSED FOR TUNING. BACK IN A FEW BARS.' },
-        '-2,0': { closed: true, name: 'Love Fifteen',
-            front: 'A small shop that restrings tennis rackets. Rackets hang in the window like a flock of birds. The sign says CLOSED: GONE TO PLAY A SET. (OR TWO. OR THREE.)' },
-        '1,-1': { closed: true, name: 'Ladle',
-            front: 'A noodle bar, freshly painted, with paper still on the windows. A notice: OPENING SOON. SOUP OF THE DAY TO BE DECIDED.' },
-        '0,-2': { closed: true, name: 'Superposition Curios',
-            front: 'A curiosity shop whose door sign says OPEN on one side and CLOSED on the other. It is hanging edgewise. When you look straight at it, it settles on CLOSED.' },
-        '-1,1': { closed: true, name: 'The Reading Room',
-            front: 'A tiny reading room with one armchair and one lamp. On the door: CLOSED. GONE TO READ VOLUME 4B. MAY BE SOME TIME.' }
+        '0,1': { game: 'queen', name: 'Rook & Queen',
+            front: 'An antique shop full of chess sets. In the window, a giant wooden queen stands on a board, staring meaningfully at one corner. The door is open.',
+            owner: 'the chess dealer',
+            inside: 'Chessboards on every surface, every game half-finished. The chess dealer, in a tweed jacket, is polishing a bishop. On top of a grandfather clock sits a pair of dance shoes.' },
+        '-1,1': { game: 'notakto', name: 'The Cross Stitch',
+            front: 'An embroidery shop. Every sampler in the window is stitched entirely in little x\'s: x-shaped flowers, x-shaped birds, an x-shaped sunset. The door is open.',
+            owner: 'the embroiderer',
+            inside: 'Hoops and threads everywhere. The embroiderer, with three needles stuck in their sleeve, is stitching without looking down. A pair of dance shoes hangs on the wall, embroidered with tiny x\'s.' },
+        '1,-1': { game: 'lights', name: 'Lumen Lamps',
+            front: 'A lamp shop with every lamp switched on at once, even at noon. Through the window you can see a big square panel of lamps, some lit and some not. The door is open.',
+            owner: 'the lamplighter',
+            inside: 'It\'s warm in here, and very bright. The lamplighter, in welding goggles pushed up on their forehead, is rewiring a chandelier. On a hook next to the switchboard hangs a pair of dance shoes.' },
+        '0,-2': { game: 'boxes', name: 'Box & Bow',
+            front: 'A gift-wrapping shop. The window is stacked with boxes, every one tied with a ribbon, and the ribbons all line up into a neat grid. The door is open.',
+            owner: 'the box maker',
+            inside: 'Rolls of ribbon on every wall, and a long table covered in pins. The box maker, with a pencil behind each ear, is measuring a ribbon twice. On the table sits a pair of dance shoes, in a box with no lid.' },
+        '-2,0': { closed: true, name: 'Superposition Curios',
+            front: 'A curiosity shop whose door sign says OPEN on one side and CLOSED on the other. It is hanging edgewise. When you look straight at it, it settles on CLOSED.' }
     };
 
     // Plain squares, keyed by position; anything not listed gets a line from `streets`.
@@ -268,7 +276,7 @@
 
     var marketEdge = 'The square ends here. Beyond it, the streets fade into a bright haze that you somehow know not to walk into.';
 
-    var marketLook = 'From the fountain you can see a few shopfronts around the square. A sign shaped like a coin turns slowly a couple of blocks to the east. Somewhere to the north, something smells strongly of chocolate. Southwest, ribbons of lace flutter in a doorway. Other shops dot the square too.';
+    var marketLook = 'From the fountain you can see shop signs all around the square, each one stranger than the last.';
 
     /* --- Stage 3: The Hotel ---------------------------------------------- */
 
@@ -295,7 +303,29 @@
           room: 'May I have everyone in room n move to room 2n? Delegates, line up one diagonal at a time: (1, 1), then (1, 2), (2, 1), then (1, 3), (2, 2), (3, 1), and so on. The k-th in line takes room 2k − 1.' },
         { c: true, t: 'A choir with one singer for every algebraic number: every root of a polynomial with integer coefficients.',
           room: 'May I have everyone in room n move to room 2n? Singers, line up by the size of your polynomial, then by root. The k-th in line takes room 2k − 1.' },
+        { c: true, t: 'A school trip with one student for every prime number.',
+          room: 'May I have everyone in room n move to room 2n? Students, line up in order: 2, 3, 5, 7, 11, and so on. The k-th in line takes room 2k − 1.' },
+        { c: true, t: 'A hiking club with one member for every point with whole-number coordinates on an infinite map: (0, 0), (3, −7), and so on.',
+          room: 'May I have everyone in room n move to room 2n? Hikers, line up spiralling out from (0, 0). The k-th in line takes room 2k − 1.' },
+        { c: true, t: 'A book club with one member for every finite set of natural numbers.',
+          room: 'May I have everyone in room n move to room 2n? Members, write your set in binary, a 1 for each number you contain, and read it as a number. Take that room times two, plus one.' },
+        { c: true, t: 'An enormous crowd with one person for every possible game of chess. "Not the good ones," the organizer says. "All of them."',
+          room: 'May I have everyone in room n move to room 2n? There are only finitely many chess games, so everyone in the crowd can just count off. The k-th in line takes room 2k − 1.' },
+        { c: true, t: 'A coach with one passenger for every number a computer program can print, digit by digit, forever: π, √2, 0.333…, and so on.',
+          room: 'May I have everyone in room n move to room 2n? Passengers, line up in the order of the shortest program that prints you. The k-th in line takes room 2k − 1.' },
+        { c: true, t: 'A minibus. The driver isn\'t sure how many people are on it, but it\'s definitely somewhere between a million and a billion.',
+          room: 'May I have everyone in room n move to room n + N, where N is however many of you there turn out to be? Our new guests take rooms 1 to N.' },
+        { c: true, t: 'An empty bus. The driver gets off, looks around, and gets back on.',
+          room: 'Nobody needs to move. The empty bus takes no rooms at all, which is the easiest kind of guest.' },
+        { c: true, t: 'A choir with one singer for every polynomial with rational coefficients.',
+          room: 'May I have everyone in room n move to room 2n? Singers, line up by degree, then by the size of your coefficients. The k-th in line takes room 2k − 1.' },
         { c: false, t: 'A bus where every passenger has an ID number in [0, 1], and every real number in [0, 1] is the ID of exactly one passenger.' },
+        { c: false, t: 'A crowd with one person for every point in a square one meter on each side.' },
+        { c: false, t: 'A club with one member for every way to color each natural number red or blue.' },
+        { c: false, t: 'A group with one guest for every transcendental number: every real number that is not the root of any polynomial with integer coefficients.' },
+        { c: false, t: 'A queue with one person for every point of the Cantor set. "It has length zero," the first person in line says. "We\'re basically nothing."' },
+        { c: false, t: 'A bus with one passenger for every function from the natural numbers to the natural numbers.' },
+        { c: false, t: 'A society with one member for every subset of the rational numbers.' },
         { c: false, t: 'A crowd with one person for every real number.' },
         { c: false, t: 'A parade with one marcher for every infinite sequence of 0s and 1s.' },
         { c: false, t: 'A committee with one member for every subset of the natural numbers.' },

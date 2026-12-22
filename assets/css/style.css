@@ -955,3 +955,42 @@ a.more:hover::before {
 /* Stage 7 */
 .cms-out .cms-alarm { color: #ff9b9b; font-weight: 600; }
 .cms-out .cms-gps { font-size: 0.9rem; }
+
+/* Stage 2: the newer shop boards */
+.cms .cms-panel .cms-was { outline: 2px dashed rgba(var(--accent-rgb), 0.8); outline-offset: -2px; }
+
+/* Queen to the Corner */
+.cms-queen { display: inline-grid; grid-template-columns: 1.2em repeat(8, 26px); grid-auto-rows: 26px; align-items: center; }
+.cms .cms-panel .cms-cell { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 0; font-size: 18px; line-height: 1; color: #1b1b1b; }
+.cms .cms-panel .cms-light { background: #e8d8b8; }
+.cms .cms-panel .cms-dark { background: #a7835a; }
+.cms .cms-panel .cms-goal { color: #b3202a; font-size: 14px; }
+.cms .cms-panel button.cms-can { box-shadow: inset 0 0 0 100px rgba(var(--accent-rgb), 0.28); }
+.cms .cms-panel button.cms-can:hover { box-shadow: inset 0 0 0 100px rgba(var(--accent-rgb), 0.6); }
+
+/* Notakto */
+.cms-nk { display: inline-grid; grid-template-columns: repeat(3, 44px); grid-auto-rows: 44px; gap: 4px; padding: 6px; border-radius: 6px; background: #efe6d2; }
+.cms .cms-panel .cms-nk-cell {
+  display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border: 1px dashed #c7b89a; border-radius: 3px;
+  background: #f7f0e1; color: #b3202a; font-size: 26px; font-weight: 700; line-height: 1;
+}
+.cms .cms-panel button.cms-nk-cell:hover { background: #fff8ea; border-style: solid; }
+
+/* Lights Out */
+.cms-lights { display: inline-grid; grid-template-columns: repeat(5, 30px); grid-auto-rows: 30px; gap: 5px; padding: 8px; border-radius: 6px; background: #1d1f24; }
+.cms .cms-panel .cms-lamp { width: 30px; height: 30px; border: 1px solid #3a3d45; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #4a4d55, #26282e); }
+.cms .cms-panel .cms-lamp.cms-on { border-color: #e8b84a; background: radial-gradient(circle at 40% 35%, #fffbe0, #ffd24a 55%, #c98d16); box-shadow: 0 0 10px rgba(255, 210, 74, 0.6); }
+.cms .cms-panel .cms-lamp.cms-hot { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Dots and Boxes */
+.cms-db { display: inline-grid; grid-template-columns: repeat(var(--c), 10px 46px) 10px; grid-auto-rows: 10px 46px; align-items: center; justify-items: center; padding: 6px; }
+.cms .cms-panel .cms-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--fg); }
+.cms .cms-panel .cms-edge { display: block; border: 0; border-radius: 3px; padding: 0; background: rgba(255, 255, 255, 0.07); }
+.cms .cms-panel .cms-edge.cms-h { width: 46px; height: 8px; }
+.cms .cms-panel .cms-edge.cms-v { width: 8px; height: 46px; }
+.cms .cms-panel button.cms-edge:hover { background: rgba(var(--accent-rgb), 0.55); }
+.cms .cms-panel .cms-edge.cms-drawn { background: #e0607a; }
+.cms-box { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; font-size: 0.8rem; font-weight: 700; }
+.cms-box-Y { background: rgba(var(--accent-rgb), 0.25); color: var(--accent); }
+.cms-box-B { background: rgba(224, 96, 122, 0.25); color: #f2a7b8; }

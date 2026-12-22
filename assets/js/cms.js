@@ -249,7 +249,7 @@
         8: { name: 'The Treasure', cmds: [
                 ['open [thing]', 'open something'],
                 ['Enter', 'carry on when the story pauses']] },
-        9: { name: 'Countably Many Steps', lines: [],
+        9: { name: '** Countably Many Steps **', lines: [],
              foot: 'Type restart to play again.' }
     };
 
@@ -269,85 +269,80 @@
         return { ctx: ctx, w: w, h: h };
     }
 
-    // Fill text centered at (x, y), wrapped to maxW. Returns the y after the last line.
-    function wrapFill(ctx, text, x, y, maxW, lineH) {
-        var words = text.split(' '), line = '';
-        words.forEach(function (w) {
+    // Split text into lines no wider than maxW, in the current font.
+    function wrapLines(ctx, text, maxW) {
+        var lines = [], line = '';
+        String(text).split(' ').forEach(function (w) {
             var next = line ? line + ' ' + w : w;
-            if (line && ctx.measureText(next).width > maxW) { ctx.fillText(line, x, y); y += lineH; line = w; }
+            if (line && ctx.measureText(next).width > maxW) { lines.push(line); line = w; }
             else line = next;
         });
-        if (line) ctx.fillText(line, x, y);
-        return y;
+        if (line) lines.push(line);
+        return lines;
     }
 
+    // Title cards. Everything is measured first (wrapping long lines,
+    // shrinking a long title, stacking commands that don't fit side by
+    // side), then the whole block is centred vertically.
     function drawCard(n) {
         var c = CARDS[n], s = sizeCanvas(), ctx = s.ctx, w = s.w, h = s.h;
         var serif = cssVar('--serif', 'Georgia, serif'), mono = cssVar('--mono', 'monospace');
         var accent = cssVar('--accent', '#caeaea'), fg = cssVar('--fg', '#e4e1da'), muted = cssVar('--muted', '#9a968e');
-        var narrow = w < 520, big = Math.max(26, Math.min(46, w / 13));
-        var rows = c.cmds || [], lines = c.lines || [];
-        var rowH = narrow ? 44 : 27;
-        var blockH = 34 + big + 30 + (rows.length ? 28 + rows.length * rowH : lines.length * 28) + (c.note ? 26 : 0) + 64;
-        var y = Math.max(20, (h - blockH) / 2);
+        var maxW = w - 40, ops = [];
 
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'alphabetic';
-        ctx.fillStyle = muted;
-        ctx.font = '600 14px ' + serif;
-        y += 16;
-        ctx.fillText(n === END_STAGE ? 'THE END' : 'STAGE ' + n, w / 2, y);
-        y += big + 12;
-        ctx.fillStyle = accent;
+        // A block of wrapped, centred text.
+        function para(font, color, text, lineH, gapAfter) {
+            ctx.font = font;
+            var lines = wrapLines(ctx, text, maxW);
+            ops.push({ h: lines.length * lineH + (gapAfter || 0), draw: function (y) {
+                ctx.font = font; ctx.fillStyle = color; ctx.textAlign = 'center';
+                lines.forEach(function (l, i) { ctx.fillText(l, w / 2, y + (i + 0.8) * lineH); });
+            } });
+        }
+
+        para('600 14px ' + serif, muted, n === END_STAGE ? 'THE END' : 'STAGE ' + n, 20, 6);
+
+        var big = Math.max(26, Math.min(46, w / 13));
         ctx.font = '700 ' + big + 'px ' + serif;
-        ctx.fillText(c.name, w / 2, y);
-        y += 20;
-        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-        ctx.beginPath(); ctx.moveTo(w / 2 - 60, y); ctx.lineTo(w / 2 + 60, y); ctx.stroke();
-        y += 30;
+        while (big > 20 && ctx.measureText(c.name).width > maxW) { big -= 2; ctx.font = '700 ' + big + 'px ' + serif; }
+        para('700 ' + big + 'px ' + serif, accent, c.name, Math.round(big * 1.2), 6);
+        ops.push({ h: 30, draw: function (y) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+            ctx.beginPath(); ctx.moveTo(w / 2 - 60, y + 6); ctx.lineTo(w / 2 + 60, y + 6); ctx.stroke();
+        } });
 
+        var rows = c.cmds || [];
         if (rows.length) {
-            ctx.fillStyle = muted;
-            ctx.font = 'italic 15px ' + serif;
-            ctx.fillText('Commands you may need', w / 2, y);
-            y += 28;
+            para('italic 15px ' + serif, muted, 'Commands you may need', 22, 6);
+            // Side by side if every row fits; otherwise each command above its description.
+            var half = w / 2 - 30, side = w >= 520;
             rows.forEach(function (r) {
-                if (narrow) {
-                    ctx.textAlign = 'center';
-                    ctx.fillStyle = accent; ctx.font = '13px ' + mono;
-                    ctx.fillText(r[0], w / 2, y);
-                    ctx.fillStyle = fg; ctx.font = '15px ' + serif;
-                    ctx.fillText(r[1], w / 2, y + 18);
-                } else {
-                    ctx.textAlign = 'right';
-                    ctx.fillStyle = accent; ctx.font = '13px ' + mono;
-                    ctx.fillText(r[0], w / 2 - 10, y);
-                    ctx.textAlign = 'left';
-                    ctx.fillStyle = fg; ctx.font = '16px ' + serif;
-                    ctx.fillText(r[1], w / 2 + 10, y);
-                }
-                y += rowH;
+                ctx.font = '13px ' + mono; if (ctx.measureText(r[0]).width > half) side = false;
+                ctx.font = '16px ' + serif; if (ctx.measureText(r[1]).width > half) side = false;
             });
-            ctx.textAlign = 'center';
+            rows.forEach(function (r) {
+                if (side) {
+                    ops.push({ h: 27, draw: function (y) {
+                        ctx.textAlign = 'right'; ctx.fillStyle = accent; ctx.font = '13px ' + mono;
+                        ctx.fillText(r[0], w / 2 - 10, y + 17);
+                        ctx.textAlign = 'left'; ctx.fillStyle = fg; ctx.font = '16px ' + serif;
+                        ctx.fillText(r[1], w / 2 + 10, y + 17);
+                    } });
+                } else {
+                    para('13px ' + mono, accent, r[0], 18);
+                    para('15px ' + serif, fg, r[1], 19, 10);
+                }
+            });
+            ops.push({ h: 8, draw: function () {} });
         }
-        lines.forEach(function (l) {
-            ctx.fillStyle = fg; ctx.font = '17px ' + serif;
-            y = wrapFill(ctx, l, w / 2, y, w - 32, 24) + 28;
-        });
-        if (c.note) {
-            ctx.fillStyle = fg; ctx.font = 'italic 15px ' + serif;
-            y = wrapFill(ctx, c.note, w / 2, y, w - 32, 20) + 26;
-        }
-        y += 12;
-        ctx.fillStyle = muted;
-        ctx.font = 'italic 14px ' + serif;
-        y = wrapFill(ctx, c.foot || 'Not every command is here. For all of them, see How to play below.', w / 2, y, w - 32, 19);
-        if (n !== END_STAGE) {
-            y += 30;
-            ctx.fillStyle = accent;
-            ctx.font = '600 16px ' + serif;
-            ctx.fillText('Press Enter to begin', w / 2, y);
-        }
+        (c.lines || []).forEach(function (l) { para('17px ' + serif, fg, l, 24, 8); });
+        if (c.note) para('italic 15px ' + serif, fg, c.note, 20, 8);
+        para('italic 14px ' + serif, muted, c.foot || 'Not every command is here. For all of them, see How to play below.', 19, 14);
+        if (n !== END_STAGE) para('600 16px ' + serif, accent, 'Press Enter to begin', 22);
+
+        var total = ops.reduce(function (t, o) { return t + o.h; }, 0), y = Math.max(12, (h - total) / 2);
+        ctx.textBaseline = 'alphabetic';
+        ops.forEach(function (o) { o.draw(y); y += o.h; });
     }
 
     function showCard(n) {
@@ -546,10 +541,17 @@
         else if (mm[0] === 'clear') g.cur = [];
         GAMES[G.st.shop.game].show(g);
     });
-    // Chomp: light up everything a bite would take.
+    // Chomp: light up everything a bite would take. Lights Out: the lamp and its neighbours.
     panel.addEventListener('mouseover', function (e) {
-        var b = e.target.closest('.cms-sq[data-c]');
+        var b = e.target.closest('.cms-sq[data-c]'), l = e.target.closest('.cms-lamp');
         panel.querySelectorAll('.cms-hot').forEach(function (x) { x.classList.remove('cms-hot'); });
+        if (l) {
+            var i = +l.getAttribute('data-i'), r0 = Math.floor(i / 5), c0 = i % 5;
+            panel.querySelectorAll('.cms-lamp').forEach(function (x) {
+                var j = +x.getAttribute('data-i'), r = Math.floor(j / 5), c = j % 5;
+                if (Math.abs(r - r0) + Math.abs(c - c0) <= 1) x.classList.add('cms-hot');
+            });
+        }
         if (!b) return;
         var c = +b.getAttribute('data-c'), r = +b.getAttribute('data-r');
         panel.querySelectorAll('.cms-sq[data-c]').forEach(function (x) {
@@ -751,6 +753,40 @@
             heading('The square');
             say(W.streets[((p[0] + 2) * 5 + (p[1] + 2)) % W.streets.length]);
         }
+        marketSigns();
+    }
+
+    // Which roads you can take, and how to get to every shop sign in sight.
+    function dirName(dx, dy) {
+        for (var i = 0; i < DIR_ORDER.length; i++) if (DIR_ORDER[i][0] === dx && DIR_ORDER[i][1] === dy) return DIR_ORDER[i][2];
+        return '';
+    }
+    function marketSigns() {
+        var p = G.st.pos, roads = [], signs = [];
+        DIR_ORDER.forEach(function (d) {
+            if (Math.abs(p[0] + d[0]) <= 2 && Math.abs(p[1] + d[1]) <= 2) roads.push(d[2]);
+        });
+        Object.keys(W.shops).forEach(function (k) {
+            var xy = k.split(',').map(Number), dx = xy[0] - p[0], dy = xy[1] - p[1];
+            if ((!dx && !dy) || Math.max(Math.abs(dx), Math.abs(dy)) > 2) return;
+            var sx = Math.sign(dx), sy = Math.sign(dy), diag = Math.min(Math.abs(dx), Math.abs(dy)), way = [];
+            for (var i = 0; i < diag; i++) way.push(dirName(sx, sy));
+            for (i = 0; i < Math.max(Math.abs(dx), Math.abs(dy)) - diag; i++) way.push(dirName(Math.abs(dx) > diag ? sx : 0, Math.abs(dy) > diag ? sy : 0));
+            signs.push({ n: way.length, text: W.shops[k].name + (W.shops[k].closed ? ' (closed)' : '') + ': ' +
+                (way.length > 1 && way[0] !== way[1] ? way[0] + ', then ' + way[1] : way.join(', ')) });
+        });
+        if (G.st.pos[0] !== 0 || G.st.pos[1] !== 0) {
+            var fx = -Math.sign(p[0]), fy = -Math.sign(p[1]);
+            if (Math.max(Math.abs(p[0]), Math.abs(p[1])) <= 2) {
+                var fw = [], ad = Math.min(Math.abs(p[0]), Math.abs(p[1]));
+                for (var j = 0; j < ad; j++) fw.push(dirName(fx, fy));
+                for (j = 0; j < Math.max(Math.abs(p[0]), Math.abs(p[1])) - ad; j++) fw.push(dirName(Math.abs(p[0]) > ad ? fx : 0, Math.abs(p[1]) > ad ? fy : 0));
+                signs.push({ n: fw.length, text: 'The fountain: ' + (fw.length > 1 && fw[0] !== fw[1] ? fw[0] + ', then ' + fw[1] : fw.join(', ')) });
+            }
+        }
+        signs.sort(function (a, b) { return a.n - b.n; });
+        out(esc('Roads lead ' + listDirs(roads) + '.'), 'cms-exits');
+        if (signs.length) out('Signs in sight: ' + signs.map(function (x) { return esc(x.text); }).join(' · ') + '.', 'cms-exits');
     }
 
     // The shop games are drawn in the panel above the story. Anything with
@@ -977,7 +1013,289 @@
         lose: 'The lacemaker goes back to the loom. The ribbons in the doorway begin to ripple, faster and faster, until the shop is nothing but color.'
     };
 
-    var GAMES = { nim: NIM, chomp: CHOMP, mastermind: MASTERMIND };
+
+    // Queen to the Corner (Wythoff's game) ---------------------------------
+
+    var FILES = 'abcdefgh';
+    // The cold squares: whoever moves the queen onto one of these wins.
+    var QUEEN_COLD = (function () {
+        var cold = {}, phi = (1 + Math.sqrt(5)) / 2;
+        for (var k = 0; k < 8; k++) {
+            var a = Math.floor(k * phi), b = a + k;
+            cold[a + ',' + b] = cold[b + ',' + a] = true;
+        }
+        return cold;
+    })();
+    function queenMoves(q) {
+        var mv = [];
+        for (var k = 1; k <= Math.max(q[0], q[1]); k++) {
+            if (q[0] - k >= 0) mv.push([q[0] - k, q[1]]);
+            if (q[1] - k >= 0) mv.push([q[0], q[1] - k]);
+            if (q[0] - k >= 0 && q[1] - k >= 0) mv.push([q[0] - k, q[1] - k]);
+        }
+        return mv;
+    }
+    function sqName(q) { return FILES[q[0]] + (q[1] + 1); }
+
+    var QUEEN = {
+        rules: 'One queen on the board. We take turns moving it, and you go first. The queen only ever moves toward the corner: left, down, or diagonally down and to the left, as far as you like. Whoever moves it into the corner, a1, wins. Say, for example, `move to c3`.',
+        make: function () {
+            var q;
+            do { q = [2 + rand(6), 2 + rand(6)]; } while (q[0] === q[1] || QUEEN_COLD[q.join(',')]);
+            return { q: q };
+        },
+        show: function (g) {
+            var h = '<div class="cms-queen">', legal = {};
+            queenMoves(g.q).forEach(function (m) { legal[m.join(',')] = true; });
+            for (var r = 7; r >= 0; r--) {
+                h += '<span class="cms-axis">' + (r + 1) + '</span>';
+                for (var c = 0; c < 8; c++) {
+                    var k = c + ',' + r, cls = 'cms-cell ' + ((c + r) % 2 ? 'cms-light' : 'cms-dark') + (!c && !r ? ' cms-goal' : '') +
+                        (g.from && g.from.join(',') === k ? ' cms-was' : '');
+                    var mark = g.q[0] === c && g.q[1] === r ? '♛' : !c && !r ? '★' : '';
+                    if (legal[k]) h += '<button type="button" class="' + cls + ' cms-can" data-cmd="move to ' + sqName([c, r]) + '" aria-label="move to ' + sqName([c, r]) + '">' + mark + '</button>';
+                    else h += '<span class="' + cls + (mark === '♛' ? ' cms-here' : '') + '">' + mark + '</span>';
+                }
+            }
+            h += '<span></span>';
+            for (c = 0; c < 8; c++) h += '<span class="cms-axis">' + FILES[c] + '</span>';
+            board(g, h + '</div>', (g.from ? 'The chess dealer moved the queen from ' + sqName(g.from) + ' (outlined). ' : '') +
+                'Your move: click a highlighted square to move the queen there.');
+        },
+        move: function (g, c) {
+            var m = c.match(/^(?:move|go|queen|q|move queen|move the queen|slide)?\s*(?:to|on)?\s*([a-h])\s*([1-8])$/);
+            if (!m) return { bad: 'The chess dealer taps the board. "Name a square, like `move to c3`."' };
+            var to = [FILES.indexOf(m[1]), +m[2] - 1];
+            if (!queenMoves(g.q).some(function (x) { return x[0] === to[0] && x[1] === to[1]; }))
+                return { bad: '"The queen can\'t go there. Left, down, or diagonally down-left only."' };
+            g.q = to; g.from = null;
+            say('You move the queen to ' + sqName(to) + '.');
+            if (!to[0] && !to[1]) return { win: true };
+            var mv = queenMoves(g.q), pickM = null;
+            if (Math.random() > SHOP_SLIP) pickM = mv.filter(function (x) { return QUEEN_COLD[x.join(',')]; })[0] || null;
+            if (!pickM) pickM = pick(mv);
+            g.from = g.q; g.q = pickM;
+            say('The chess dealer moves the queen to ' + sqName(pickM) + '.');
+            if (!pickM[0] && !pickM[1]) return { lose: true };
+            return {};
+        },
+        win: 'The queen lands in the corner. The chess dealer tips over their own king, out of habit, and hands you the dance shoes from the top of the clock.',
+        lose: 'The chess dealer slides the queen into the corner. "Checkmate," they say, although it isn\'t. The chessboards around the shop all start to spin.'
+    };
+
+    // Notakto --------------------------------------------------------------
+
+    var LINES3 = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+    function hasLine(m) { return LINES3.some(function (l) { return l.every(function (i) { return m >> i & 1; }); }); }
+    var notaktoMemo = {};
+    // True if the player to move can win: some move doesn't make a line and leaves a lost position.
+    function notaktoWins(m) {
+        if (m in notaktoMemo) return notaktoMemo[m];
+        var res = false;
+        for (var i = 0; i < 9 && !res; i++) if (!(m >> i & 1) && !hasLine(m | 1 << i) && !notaktoWins(m | 1 << i)) res = true;
+        return (notaktoMemo[m] = res);
+    }
+    // Cells: index = row * 3 + col, row 0 at the top. Names: a–c, 1–3 from the bottom.
+    function cellName(i) { return 'abc'[i % 3] + (3 - Math.floor(i / 3)); }
+
+    var NOTAKTO = {
+        rules: 'Tic-tac-toe, except we both stitch x\'s. We take turns, and you go first. Whoever completes a line of three x\'s, in a row, a column or a diagonal, loses. Say, for example, `stitch b2`.',
+        make: function () { return { m: 0 }; },
+        show: function (g) {
+            var h = '<div class="cms-nk">';
+            for (var i = 0; i < 9; i++) {
+                if (g.m >> i & 1) h += '<span class="cms-nk-cell' + (g.last === i ? ' cms-was' : '') + '">✕</span>';
+                else h += '<button type="button" class="cms-nk-cell" data-cmd="stitch ' + cellName(i) + '" aria-label="stitch ' + cellName(i) + '"></button>';
+            }
+            board(g, h + '</div>', (g.last !== undefined && g.last !== null ? 'The embroiderer stitched ' + cellName(g.last) + ' (outlined). ' : '') +
+                'Your move: click an empty square. Don\'t complete a line of three.');
+        },
+        move: function (g, c) {
+            var m = c.match(/^(?:stitch|mark|x|put an? x on|put x on|play|sew)?\s*(?:on|at|in)?\s*([a-c])\s*([1-3])$/);
+            if (!m) return { bad: 'The embroiderer holds up a needle. "Name a square, like `stitch b2`."' };
+            var i = (3 - +m[2]) * 3 + 'abc'.indexOf(m[1]);
+            if (g.m >> i & 1) return { bad: '"That square already has an x."' };
+            g.m |= 1 << i; g.last = null;
+            say('You stitch an x on ' + cellName(i) + '.');
+            if (hasLine(g.m)) { say('That makes a line of three.'); return { lose: true }; }
+            var free = [], good = [], safe = [];
+            for (var j = 0; j < 9; j++) if (!(g.m >> j & 1)) {
+                free.push(j);
+                if (!hasLine(g.m | 1 << j)) { safe.push(j); if (!notaktoWins(g.m | 1 << j)) good.push(j); }
+            }
+            var mv = Math.random() > SHOP_SLIP && good.length ? pick(good) : safe.length ? pick(safe) : pick(free);
+            g.m |= 1 << mv; g.last = mv;
+            say('The embroiderer stitches an x on ' + cellName(mv) + '.');
+            if (hasLine(g.m)) { say('That makes a line of three: the embroiderer had nowhere else to go.'); return { win: true }; }
+            return {};
+        },
+        win: 'The embroiderer looks at the line of three for a long time, then snips the thread. "Well stitched." They take the dance shoes down from the wall and hand them to you.',
+        lose: 'The embroiderer smiles and ties off your thread. The x\'s on every sampler in the shop start to multiply, until the walls are nothing but x\'s.'
+    };
+
+    // Lights Out -----------------------------------------------------------
+
+    var LIGHTS_LIMIT = 20;
+    function lightsPress(g, i) {
+        var r = Math.floor(i / 5), c = i % 5;
+        [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+            var rr = r + d[0], cc = c + d[1];
+            if (rr >= 0 && rr < 5 && cc >= 0 && cc < 5) g.on[rr * 5 + cc] = !g.on[rr * 5 + cc];
+        });
+    }
+    function lampName(i) { return 'abcde'[i % 5] + (5 - Math.floor(i / 5)); }
+
+    var LIGHTS = {
+        rules: 'This panel is wired wrong, and you\'re going to fix it. Pressing a lamp switches it, and the lamps above, below, left and right of it: on goes off, off goes on. Switch every lamp off within ' + LIGHTS_LIMIT + ' presses. Say, for example, `press c3`.',
+        make: function () {
+            var g = { on: [], used: 0 };
+            for (var i = 0; i < 25; i++) g.on.push(false);
+            var cells = [];
+            for (i = 0; i < 25; i++) cells.push(i);
+            var presses = shuffle(cells).slice(0, 6 + rand(4));
+            presses.forEach(function (j) { lightsPress(g, j); });
+            if (g.on.every(function (x) { return !x; })) lightsPress(g, 12);
+            return g;
+        },
+        show: function (g) {
+            var h = '<div class="cms-lights">';
+            for (var i = 0; i < 25; i++) {
+                h += '<button type="button" class="cms-lamp' + (g.on[i] ? ' cms-on' : '') + '" data-i="' + i + '" data-cmd="press ' + lampName(i) + '" aria-label="press ' +
+                    lampName(i) + (g.on[i] ? ', lit' : ', off') + '"></button>';
+            }
+            board(g, h + '</div>', 'Presses left: ' + (LIGHTS_LIMIT - g.used) + '. Click a lamp to switch it and its neighbours.');
+        },
+        move: function (g, c) {
+            var m = c.match(/^(?:press|push|switch|toggle|click|flip|turn|hit)?\s*(?:on|off)?\s*([a-e])\s*([1-5])$/);
+            if (!m) return { bad: 'The lamplighter points at the panel. "Name a lamp, like `press c3`."' };
+            var i = (5 - +m[2]) * 5 + 'abcde'.indexOf(m[1]);
+            lightsPress(g, i);
+            g.used++;
+            var lit = g.on.filter(Boolean).length;
+            say('You press ' + lampName(i) + '. ' + (lit ? lit + ' lamp' + (lit > 1 ? 's are' : ' is') + ' still on.' : 'Every lamp goes dark.'));
+            if (!lit) return { win: true };
+            if (g.used >= LIGHTS_LIMIT) return { lose: true };
+            return {};
+        },
+        win: 'In the sudden dark, the lamplighter claps. "Nobody\'s managed that since the wiring went wrong." They unhook the dance shoes and hand them to you.',
+        lose: 'You\'re out of presses. The lamplighter sighs. Every lamp in the shop flares at once, brighter and brighter, until there is nothing but light.'
+    };
+
+    // Dots and Boxes -------------------------------------------------------
+    // 2 x 3 boxes. With perfect play the second player wins, so the box maker
+    // moves first and plays perfectly (apart from the odd slip).
+
+    var DB_R = 2, DB_C = 3, DB_H = (DB_R + 1) * DB_C, DB_E = DB_H + DB_R * (DB_C + 1);
+    var DB_BOXES = (function () {
+        var b = [];
+        for (var r = 0; r < DB_R; r++) for (var c = 0; c < DB_C; c++)
+            b.push([r * DB_C + c, (r + 1) * DB_C + c, DB_H + r * (DB_C + 1) + c, DB_H + r * (DB_C + 1) + c + 1]);
+        return b;
+    })();
+    function dbGain(m, e) {
+        var m2 = m | 1 << e, n = 0;
+        DB_BOXES.forEach(function (b) { if (b.indexOf(e) >= 0 && b.every(function (x) { return m2 >> x & 1; })) n++; });
+        return n;
+    }
+    var dbMemo = null;
+    // Best (my boxes - your boxes) from here on, for the player to move.
+    function dbValue(m) {
+        if (!dbMemo) { dbMemo = new Int8Array(1 << DB_E); dbMemo.fill(-128); }
+        if (dbMemo[m] !== -128) return dbMemo[m];
+        var best = -99, any = false;
+        for (var e = 0; e < DB_E; e++) if (!(m >> e & 1)) {
+            any = true;
+            var gn = dbGain(m, e), v = gn ? gn + dbValue(m | 1 << e) : -dbValue(m | 1 << e);
+            if (v > best) best = v;
+        }
+        return (dbMemo[m] = any ? best : 0);
+    }
+    // Dots: columns a-d, rows 1-3 from the bottom. Edge e joins two dots.
+    function dbDots(e) {
+        var r, c;
+        if (e < DB_H) { r = Math.floor(e / DB_C); c = e % DB_C; return [[c, r], [c + 1, r]]; }
+        e -= DB_H; r = Math.floor(e / (DB_C + 1)); c = e % (DB_C + 1); return [[c, r], [c, r + 1]];
+    }
+    function dotName(d) { return 'abcd'[d[0]] + (DB_R + 1 - d[1]); }
+    function edgeName(e) { var d = dbDots(e); return dotName(d[0]) + '-' + dotName(d[1]); }
+
+    var BOXES = {
+        rules: 'A grid of dots. We take turns drawing a ribbon between two dots next to each other. Whoever closes the fourth side of a box claims it, and must draw again. Most boxes wins. I\'ll go first, since it\'s my shop. Click between two dots, or say, for example, `a1-b1`.',
+        make: function () {
+            var g = { m: 0, own: [], mine: 0, theirs: 0, lastO: [] };
+            this.owner(g);
+            return g;
+        },
+        // The box maker's turn: keeps drawing while it closes boxes.
+        owner: function (g) {
+            g.lastO = [];
+            while (g.m !== (1 << DB_E) - 1) {
+                var best = null, bv = -99, free = [];
+                for (var e = 0; e < DB_E; e++) if (!(g.m >> e & 1)) {
+                    free.push(e);
+                    var gn = dbGain(g.m, e), v = gn ? gn + dbValue(g.m | 1 << e) : -dbValue(g.m | 1 << e);
+                    if (v > bv) { bv = v; best = e; }
+                }
+                if (Math.random() < SHOP_SLIP) best = pick(free);
+                var got = this.draw(g, best, 'B');
+                g.lastO.push(best);
+                if (!got) break;
+            }
+        },
+        draw: function (g, e, who) {
+            var m2 = g.m | 1 << e, n = 0;
+            DB_BOXES.forEach(function (b, i) {
+                if (b.indexOf(e) >= 0 && b.every(function (x) { return m2 >> x & 1; })) { g.own[i] = who; n++; }
+            });
+            g.m = m2;
+            if (who === 'B') g.theirs += n; else g.mine += n;
+            return n;
+        },
+        show: function (g) {
+            var h = '<div class="cms-db" style="--c:' + DB_C + '">';
+            for (var y = 0; y <= 2 * DB_R; y++) for (var x = 0; x <= 2 * DB_C; x++) {
+                var e = -1;
+                if (y % 2 === 0 && x % 2 === 0) { h += '<span class="cms-dot"></span>'; continue; }
+                if (y % 2 === 1 && x % 2 === 1) {
+                    var o = g.own[((y - 1) / 2) * DB_C + (x - 1) / 2];
+                    h += '<span class="cms-box' + (o ? ' cms-box-' + o : '') + '">' + (o === 'Y' ? 'you' : o ? 'B' : '') + '</span>';
+                    continue;
+                }
+                if (y % 2 === 0) e = (y / 2) * DB_C + (x - 1) / 2;
+                else e = DB_H + ((y - 1) / 2) * (DB_C + 1) + x / 2;
+                var cls = 'cms-edge ' + (y % 2 === 0 ? 'cms-h' : 'cms-v');
+                if (g.m >> e & 1) h += '<span class="' + cls + ' cms-drawn' + (g.lastO.indexOf(e) >= 0 ? ' cms-was' : '') + '"></span>';
+                else h += '<button type="button" class="' + cls + '" data-cmd="' + edgeName(e) + '" aria-label="draw ' + edgeName(e) + '"></button>';
+            }
+            board(g, h + '</div>', 'You ' + g.mine + ', box maker ' + g.theirs + '. ' +
+                (g.lastO.length ? 'The box maker\'s ribbons are outlined. ' : '') + 'Your move: click between two dots.');
+        },
+        move: function (g, c) {
+            var m = c.match(/^(?:draw|line|ribbon|connect|join|tie)?\s*([a-d])\s*([1-3])\s*(?:-|to|and|,)?\s*([a-d])\s*([1-3])$/), e = -1;
+            if (m) {
+                var a = ['abcd'.indexOf(m[1]), DB_R + 1 - +m[2]], b = ['abcd'.indexOf(m[3]), DB_R + 1 - +m[4]];
+                for (var i = 0; i < DB_E; i++) {
+                    var d = dbDots(i);
+                    if ((d[0] + '' === a + '' && d[1] + '' === b + '') || (d[0] + '' === b + '' && d[1] + '' === a + '')) e = i;
+                }
+            }
+            if (e < 0) return { bad: 'The box maker holds up a ribbon. "Two dots next to each other, like `a1-b1`."' };
+            if (g.m >> e & 1) return { bad: '"There\'s already a ribbon there."' };
+            var got = this.draw(g, e, 'Y');
+            g.lastO = [];
+            say('You draw a ribbon from ' + edgeName(e).replace('-', ' to ') + (got ? ', and close ' + (got > 1 ? 'two boxes' : 'a box') + '. Draw again.' : '.'));
+            if (!got && g.m !== (1 << DB_E) - 1) {
+                this.owner(g);
+                say('The box maker draws ' + g.lastO.length + ' ribbon' + (g.lastO.length > 1 ? 's' : '') + '. You ' + g.mine + ', box maker ' + g.theirs + '.');
+            }
+            if (g.m === (1 << DB_E) - 1) return g.mine > g.theirs ? { win: true } : { lose: true };
+            return {};
+        },
+        win: 'Every ribbon is drawn, and most of the boxes are yours. The box maker ties a bow on the box with the dance shoes in it, and hands it to you.',
+        lose: 'Every ribbon is drawn, and most of the boxes are the box maker\'s. The ribbons on every wall begin to unwind, faster and faster, wrapping the whole shop up like a present.'
+    };
+
+    var GAMES = { nim: NIM, chomp: CHOMP, mastermind: MASTERMIND, queen: QUEEN, notakto: NOTAKTO, lights: LIGHTS, boxes: BOXES };
 
     STAGES[2] = {
         start: function (retry) {
