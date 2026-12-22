@@ -326,6 +326,99 @@
         { name: 'Rowan', p: 'them', desc: 'someone in a velvet jacket, leaning on a pillar by the floor' }
     ];
 
+    // Stage 7: the forest. Every run reshuffles where things are, but a kind
+    // of thing always means the same: animals, drops and stings kill you;
+    // people, machines and odd sights don't. ({dir} is filled in.)
+    var forest = {
+        deadly: [
+            { hear: 'You hear something big running through the undergrowth to the {dir}. A leopard, maybe.',
+              die: 'You go {dir}, and the running stops. Then it starts again, very close, and very fast.' },
+            { hear: 'To the {dir}, the trees stop, and there is only wind and a long way down.',
+              die: 'You go {dir}. The ground ends before you expect it to.' },
+            { hear: 'A low, angry humming comes from the {dir}. Hornets, a whole nest of them.',
+              die: 'You go {dir}, and the humming becomes a roar, and then it is all around you.' },
+            { hear: 'Something to the {dir} hisses, long and slow.',
+              die: 'You go {dir}. The hissing is right under your foot.' },
+            { hear: 'The ground to the {dir} is black and shiny, and it bubbles.',
+              die: 'You go {dir}, and the ground takes your feet, then your knees, then everything.' },
+            { hear: 'To the {dir}, a bear is scratching its back against a tree. It hasn\'t seen you yet.',
+              die: 'You go {dir}. Now it has seen you.' },
+            { hear: 'A frayed power cable lies across the path to the {dir}, crackling in the wet leaves.',
+              die: 'You go {dir}, and step in the wrong puddle.' },
+            { hear: 'The trees to the {dir} are full of crows, all perfectly silent, all looking at you.',
+              die: 'You go {dir}. The crows all take off at once, and you can\'t see anything but wings.' }
+        ],
+        harmless: [
+            { hear: 'Someone to the {dir} is shouting that you should go back.',
+              go: 'A hiker in a muddy raincoat grabs your arm. "Go back! This forest isn\'t safe!" Then they hurry off before you can answer.' },
+            { hear: 'There seems to be a helicopter somewhere to the {dir}. The leaves shiver from its blades.',
+              go: 'You reach a clearing just as the helicopter lifts away over the trees. It leaves nothing but flattened grass.' },
+            { hear: 'It seems you need to go {dir} to complete a quiz, for no reason at all.',
+              go: 'A clipboard is nailed to a tree. QUIZ: What is 7 × 8? You think about it. The clipboard does not say whether you were right.' },
+            { hear: 'A radio somewhere to the {dir} is reading out numbers in a calm voice.',
+              go: 'The radio is hanging from a branch. "...four, nine, two..." it says. Its battery is almost dead.' },
+            { hear: 'To the {dir}, a child\'s voice is counting to a hundred, the way you do in hide and seek.',
+              go: 'Nobody is there. The counting has stopped. On a stump, someone has scratched: 97, 98, 99.' },
+            { hear: 'A phone is ringing somewhere to the {dir}.',
+              go: 'The phone stops ringing the moment you find it, half-buried in leaves. One missed call: Unknown.' },
+            { hear: 'Someone to the {dir} is laughing, as if at a very old joke.',
+              go: 'An old woman on a log is laughing to herself. She waves at you, and keeps laughing.' },
+            { hear: 'A bright orange tent is pitched to the {dir}, unzipped and flapping.',
+              go: 'The tent is empty, except for a sleeping bag and a paperback with the last page torn out.' },
+            { hear: 'Church bells are ringing to the {dir}, though there can\'t be a church out here.',
+              go: 'There is no church, just a set of wind chimes the size of a door, ringing all by itself.' },
+            { hear: 'A sign to the {dir} says, in big red letters: TURN BACK.',
+              go: 'Underneath, in smaller letters, someone has added: or don\'t, I\'m not your mom.' }
+        ],
+        // Something you must get away from: move anywhere, right now.
+        move: [
+            { hear: 'The ground beneath your feet starts to crack!', die: 'You stay where you are. The ground opens, and you fall.' },
+            { hear: 'The huge branch right above you creaks, and splinters!', die: 'You stay where you are. The branch comes down.' },
+            { hear: 'Something heavy is crashing through the trees, straight toward you!', die: 'You stay where you are. It doesn\'t stop.' }
+        ],
+        // Something you can only escape one way: go {dir}, right now.
+        go: [
+            { hear: 'A flash flood is roaring down the valley toward you! The only high ground is to the {dir}!',
+              die: 'The water reaches you before you reach the high ground.' },
+            { hear: 'Fire is racing through the dry brush around you! The only gap in the smoke is to the {dir}!',
+              die: 'The gap in the smoke closes.' },
+            { hear: 'A rockslide is coming down the slope! The only shelter is an overhang to the {dir}!',
+              die: 'You don\'t make it to the overhang.' }
+        ],
+        // Noise with no direction, to make it all a bit too much.
+        noise: [
+            'Your phone buzzes in your pocket. 37 unread messages. You don\'t have time to look.',
+            'Somewhere far off, a dog barks three times, then stops.',
+            'The wind changes direction, and brings a smell of smoke.',
+            'A drop of something cold lands on the back of your neck.',
+            'Your heart is beating very fast.',
+            'You could swear the trees were closer together a moment ago.',
+            'An owl hoots, although it is the middle of the morning.',
+            'Your computer\'s voice is still in your head: Go north!',
+            'A twig snaps behind you. When you turn, there is nothing there.',
+            'You realise you are holding your breath.'
+        ],
+        // Things lying around. Some you must not touch.
+        things: [
+            { deadly: true, n: ['mushroom', 'mushrooms'], here: 'A ring of pale mushrooms glows faintly.', x: 'They are pale blue and glow faintly. They smell like almonds.',
+              touch: 'You pick a mushroom. Your fingers go numb, then your arm, then the rest of you.' },
+            { deadly: true, n: ['berries', 'berry', 'bush'], here: 'A bush is heavy with shiny black berries.', x: 'Black, shiny, perfect berries. A little too perfect.',
+              touch: 'You eat a berry. It is the sweetest thing you have ever tasted, and the last.' },
+            { deadly: true, n: ['wire', 'tripwire', 'string'], here: 'A thin wire glints at ankle height, between two trunks.', x: 'A wire, pulled tight. It disappears into the leaves at both ends.',
+              touch: 'You touch the wire. Somewhere in the leaves, something clicks.' },
+            { deadly: true, n: ['frog', 'frogs'], here: 'A tiny frog, bright yellow and blue, sits on a leaf.', x: 'It is beautiful. Things that look like that usually want you to know something.',
+              touch: 'You pick up the frog. Your hands start to burn, then you can\'t feel them at all.' },
+            { n: ['backpack', 'bag', 'pack'], here: 'A backpack hangs from a branch.', x: 'An old canvas backpack. It\'s empty, apart from a compass that only points at you.',
+              touch: 'You take the compass out of the backpack. Its needle swings to point at you, and stays there. You put it back.' },
+            { n: ['stone', 'stones', 'cairn'], here: 'Someone has piled stones into a neat little tower.', x: 'Seven flat stones, each smaller than the one below.',
+              touch: 'You add a stone to the top. It wobbles, and stays. For some reason, you feel better.' },
+            { n: ['feather'], here: 'A long grey feather is stuck in the mud.', x: 'An ordinary feather, as far as you can tell.',
+              touch: 'You pick up the feather, then feel silly, and put it back.' },
+            { n: ['map', 'paper'], here: 'A soggy paper map is lying in a puddle.', x: 'The map is of a different forest entirely. Someone has circled a spot and written: NOT HERE.',
+              touch: 'The map falls apart in your hands.' }
+        ]
+    };
+
     // Stage 5: what `cat breaktime.c` shows on OTTO's terminal.
     var tdSrc = [
         '/* BREAKTIME DEFENSE v1.0',
@@ -353,7 +446,7 @@
     ].join('\n');
 
     window.CMS_WORLD = {
-        intro: intro, src: src, tdSrc: tdSrc,
+        intro: intro, src: src, tdSrc: tdSrc, forest: forest,
         city: city, cityNoRoad: cityNoRoad, cityDiagonal: cityDiagonal, north: north, door: door, cityHints: cityHints,
         marketStart: marketStart, shops: shops, streets: streets, marketEdge: marketEdge, marketLook: marketLook,
         groups: groups, passersby: passersby, partners: partners

@@ -8,7 +8,9 @@
    Stage 5  A Break             back at the machine; a tower defense game
                                 (cms-td.js) that can't be won fairly
    Stage 6  The Journal         home; finish the day's journal from memory
-   Stage 7  Under construction
+   Stage 7  Go North            a loud, deadly forest; an old man; a quiet
+                                3D maze with bombs; the treasure
+   Stage 8  Under construction
 
    Text and places live in /assets/js/cms-world.js. The how-to-play page is
    /countably-many-steps/; keep its rules in sync with the tuning below.
@@ -35,7 +37,7 @@
     var BACKLEAD_COST = 0.5;
     var TRIP_CHANCE = 1 / 12;      // dancing in street shoes: chance to trip on each beat
     var BLIND_LEAD = 0.12;         // follow: chance your leader leads without looking
-    var END_STAGE = 7;             // "Under construction" for now
+    var END_STAGE = 8;             // "Under construction" for now
     var TD_HINTS = [3, 5, 8];      // stage 5: losses before each of OTTO's hints
     // Dance floor (NashHack's): walls round the edge, a roped-off centre.
     var HW = 27, HH = 11, RX0 = 5, RX1 = 21, RY0 = 4, RY1 = 6, CX = 13;
@@ -237,7 +239,13 @@
         6: { name: 'The Journal', cmds: [
                 ['Enter', 'carry on, or skip ahead while text is appearing'],
                 ['(just type)', 'when a screen is waiting for you, type and press Enter']] },
-        7: { name: 'Under construction', lines: [
+        7: { name: 'Go North', cmds: [
+                ['n, ne, e, se, s, sw, w, nw', 'walk'],
+                ['look / l, listen', 'take it all in again'],
+                ['examine [thing] / x', 'look closely at something'],
+                ['wait / z', 'let a moment pass'],
+                ['talk to [someone]', 'talk to someone']] },
+        8: { name: 'Under construction', lines: [
                 'The rest of the evening is still being built.',
                 'Thank you for dancing.'],
              foot: 'Type restart to start over from the beginning.' }
@@ -1863,6 +1871,390 @@
         }
     };
 
+
+    /* ===================================================================== */
+    /* Stage 7: Go North                                                      */
+    /* ===================================================================== */
+
+    // Before the old man the forest is endless and loud. He makes his spot
+    // (0, 0, 0). Past |x| = 5 on the treasure's side, it goes quiet and turns
+    // into a 3D maze (z from -2 to 2), with bombs. Any death restarts the
+    // whole stage with a new forest, treasure and maze.
+    var FOREST_MEET = 12;          // moves you must survive before the old man finds you
+    var FOREST_EVENT = [3, 6];     // a timed danger every 3 to 6 moves
+    var FOREST_R = 20, FOREST_Z = 2, MAZE_X = 6;
+    var BOMB_TIME = 10, BOMB_EVERY = [5, 9], BOMB_ESCAPE = 8;
+
+    var D10 = {
+        north: [0, 1, 0], northeast: [1, 1, 0], east: [1, 0, 0], southeast: [1, -1, 0],
+        south: [0, -1, 0], southwest: [-1, -1, 0], west: [-1, 0, 0], northwest: [-1, 1, 0],
+        up: [0, 0, 1], down: [0, 0, -1]
+    };
+    var D10_ORDER = Object.keys(D10);
+    var D8 = D10_ORDER.slice(0, 8);
+
+    function dir10(c) {
+        c = c.replace(/^(go|walk|run|head|move|step|climb|crawl)\s+/, '');
+        if (/^(u|up|upward|upwards|ascend|up the ladder|upstairs)$/.test(c)) return 'up';
+        if (/^(d|down|downward|downwards|descend|down the ladder|downstairs)$/.test(c)) return 'down';
+        var d = dirOf(c);
+        if (!d) return null;
+        for (var k in D10) if (D10[k][0] === d[0] && D10[k][1] === d[1] && !D10[k][2]) return k;
+        return null;
+    }
+
+    function hh(a, b, c, d) {
+        var h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35) ^
+                Math.imul(c + 0x27d4eb2f, 0x165667b1) ^ Math.imul(d + 0x1b873593, 0x27d4eb2f);
+        h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
+        return (h >>> 0) / 4294967296;
+    }
+    function pcode(p) { return ((p[0] + 500) * 1000 + (p[1] + 500)) * 10 + (p[2] + 5); }
+    function edgeHash(seed, p, q, salt) {
+        var a = pcode(p), b = pcode(q);
+        return a < b ? hh(seed, a, b, salt) : hh(seed, b, a, salt);
+    }
+    function add3(p, d) { return [p[0] + d[0], p[1] + d[1], p[2] + d[2]]; }
+    function k3(p) { return p.join(','); }
+
+    var F = null;   // this run's forest: seed, origin, treasure, maze seed
+
+    function rel(p) { return F.o ? [p[0] - F.o[0], p[1] - F.o[1], p[2]] : p; }
+    function inMaze(r) { return F.o && r[0] * F.sx >= MAZE_X; }
+    function inBounds(r) {
+        return !F.o || (Math.abs(r[0]) <= FOREST_R && Math.abs(r[1]) <= FOREST_R && Math.abs(r[2]) <= FOREST_Z);
+    }
+
+    // Is there a path from p to its neighbour q (world coordinates)?
+    function forestOpen(p, q) {
+        var a = rel(p), b = rel(q);
+        if (!inBounds(a) || !inBounds(b)) return false;
+        var ma = inMaze(a), mb = inMaze(b), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+        if (!ma && !mb) return !dz && !a[2] && !b[2] && edgeHash(F.seed, p, q, 1) < 0.55;
+        if (ma !== mb) return !dz && !dy && !a[2] && !b[2];    // the quiet starts all along the line
+        var T = F.t;
+        if (k3(a) === k3(T) || k3(b) === k3(T)) {
+            var o = k3(a) === k3(T) ? b : a;                   // the vault: only a ladder from above
+            return o[0] === T[0] && o[1] === T[1] && o[2] === 1;
+        }
+        var r = edgeHash(F.mseed, p, q, 2);
+        return dz ? r < 0.2 : dx && dy ? r < 0.28 : r < 0.42;
+    }
+
+    function forestExits(p) {
+        var ex = D10_ORDER.filter(function (n) { return forestOpen(p, add3(p, D10[n])); });
+        if (!ex.length && !inMaze(rel(p))) ex = D8.filter(function (n) { return inBounds(rel(add3(p, D10[n]))); });
+        return ex;
+    }
+
+    // Shortest number of moves from p to any cell for which goal() is true.
+    function forestBfs(p, goal, maxD) {
+        var seen = {}, q = [[p, 0]], i = 0;
+        seen[k3(p)] = 1;
+        while (i < q.length) {
+            var cur = q[i++];
+            if (goal(cur[0])) return cur[1];
+            if (cur[1] >= maxD) continue;
+            for (var j = 0; j < D10_ORDER.length; j++) {
+                var nx = add3(cur[0], D10[D10_ORDER[j]]);
+                if (seen[k3(nx)] || !forestOpen(cur[0], nx)) continue;
+                seen[k3(nx)] = 1;
+                q.push([nx, cur[1] + 1]);
+            }
+        }
+        return -1;
+    }
+
+    var FOREST_LOOK = [
+        'Tall dark trees, close together. Their roots wind across the ground.',
+        'A clearing full of ferns taller than you.',
+        'A muddy slope, slick with fallen leaves.',
+        'A narrow gap between thorn bushes.',
+        'Birch trees, white as bone, in crooked rows.',
+        'A huge hollow trunk lies across half of the way.',
+        'Moss on everything, even on the moss.'
+    ];
+    var MAZE_LOOK = {
+        '2': ['High in the canopy, on a swaying rope bridge.', 'On a platform at the very top of the trees. The wind is cold up here.'],
+        '1': ['On a wooden walkway between the trunks, above the forest floor.', 'In an empty treehouse, with doorways in odd directions.'],
+        '0': ['On the forest floor. It is very quiet here: no animals, no voices.', 'Among mossy stones, in perfect silence.'],
+        '-1': ['In a tunnel between the roots, lit by glowing moss.', 'In a low cave under the trees. Water drips somewhere.'],
+        '-2': ['Deep underground, in a cold cave.', 'In a cavern so dark that the GPS screen is the only light.']
+    };
+
+    function forestThing(p) {
+        if (F.o && inMaze(rel(p))) return null;
+        return hh(F.seed, pcode(p), 0, 7) < 0.3 ? W.forest.things[Math.floor(hh(F.seed, pcode(p), 0, 8) * W.forest.things.length)] : null;
+    }
+
+    function fillDir(t, d) { return t.replace(/\{dir\}/g, d); }
+
+    function forestDie(text) {
+        say(text);
+        say('Everything goes dark.');
+        G.st.dead = true;
+        pause(retryStage, '(Press Enter to wake up.)');
+    }
+
+    function bombText(b) {
+        return 'x in [' + b.x + ', ' + (b.x + 3) + '], y in [' + b.y + ', ' + (b.y + 3) + '], z in [' + b.z + ', ' + (b.z + 3) + ']';
+    }
+    function inBomb(b, r) {
+        return r[0] >= b.x && r[0] <= b.x + 3 && r[1] >= b.y && r[1] <= b.y + 3 && r[2] >= b.z && r[2] <= b.z + 3;
+    }
+
+    function gpsLine() {
+        var st = G.st;
+        if (!F.o) return;
+        var r = rel(st.pos), line = 'GPS: (' + r.join(', ') + ')';
+        if (st.bomb) line += '   BOMB in ' + st.bomb.left + ' s: ' + bombText(st.bomb);
+        out(esc(line), 'cms-term cms-gps');
+    }
+
+    function newBomb() {
+        var st = G.st, r = rel(st.pos);
+        for (var tries = 0; tries < 40; tries++) {
+            var hit = Math.random() < 0.55, b;
+            if (hit) b = { x: r[0] - rand(4), y: r[1] - rand(4), z: r[2] - rand(4) };
+            else b = { x: r[0] - 5 + rand(8), y: r[1] - 5 + rand(8), z: -2 + rand(2) };
+            var box = b;
+            // It must be possible to get out in time.
+            if (inBomb(box, r) && forestBfs(st.pos, function (q) { return !inBomb(box, rel(q)); }, BOMB_ESCAPE) < 0) continue;
+            b.left = BOMB_TIME;
+            return b;
+        }
+        return null;
+    }
+
+    STAGES[7] = {
+        start: function (retry) {
+            G.st = { phase: 'wake' };
+            textMode();
+            if (retry) say('You wake up with a start, in your own bed. It\'s morning again. Your computer\'s screen is already dark, waiting for you.');
+            else {
+                say('The next morning, you wake up and get ready for another fresh day of work.');
+                say('You\'re halfway through your coffee when your computer\'s screen goes dark by itself. Then, letter by letter, in a light green terminal font, something appears.');
+            }
+            pause(function () {
+                terminal(true);
+                textMode('>');
+                screenSays('Go north!');
+            });
+        },
+
+        enterForest: function () {
+            F = { seed: (Math.random() * 4294967296) >>> 0, o: null };
+            var st = G.st;
+            st.phase = 'forest';
+            st.pos = [0, 0, 0];
+            st.moves = 0;
+            st.sens = [];
+            st.event = null;
+            st.evIn = FOREST_EVENT[0] + rand(FOREST_EVENT[1] - FOREST_EVENT[0] + 1);
+            st.bomb = null;
+            st.bombIn = BOMB_EVERY[0];
+            terminal(false);
+            say('You put down your coffee, walk out the door, and go north. And north. The streets get narrower, the houses get further apart, and then, without any warning, there is a forest.');
+            say('It is the middle of the morning, but under the trees it feels like dusk. And it is loud: you have never heard so much going on at once.');
+            this.arrive(true);
+        },
+
+        // The old man: his spot becomes (0, 0, 0). Pick the treasure and a
+        // maze where the treasure is a fair walk away.
+        meet: function () {
+            var st = G.st;
+            F.o = st.pos.slice();
+            for (var tries = 0; tries < 200; tries++) {
+                F.sx = Math.random() < 0.5 ? -1 : 1;
+                F.sy = Math.random() < 0.5 ? -1 : 1;
+                F.t = [F.sx * (8 + rand(8)), F.sy * (8 + rand(8)), 0];
+                F.mseed = (Math.random() * 4294967296) >>> 0;
+                var T = add3(F.o, F.t), d = forestBfs(st.pos, function (q) { return k3(q) === k3(T); }, 45);
+                if (d >= 14) break;
+            }
+            st.sens = [];
+            st.event = null;
+            addItem('GPS');
+            heading('A stump in a small clearing');
+            say('An old man is sitting on a stump, as if he has been waiting for you. Around him, for some reason, the forest is calm.');
+            say('"Finally," he says. "Listen carefully, because this forest is loud. The task is to get the treasure. Assume you are at (0, 0) right now, and the treasure is at (' +
+                F.t[0] + ', ' + F.t[1] + '). Or, more accurately: you are at (0, 0, 0), and you want to go to (' + F.t[0] + ', ' + F.t[1] + ', 0)."');
+            say('He presses a battered GPS into your hand. "This will tell you where you are. Good luck. You\'ll need it more than you think."');
+            this.exits();
+            gpsLine();
+        },
+
+        exits: function () {
+            var ex = forestExits(G.st.pos);
+            out(esc('Paths lead ' + listDirs(ex) + '.'), 'cms-exits');
+        },
+
+        // You arrive somewhere (or something happens where you stand).
+        arrive: function (first) {
+            var st = G.st, p = st.pos, r = rel(p), thing;
+            if (!F.o && st.moves >= FOREST_MEET) { this.meet(); return; }
+            st.sens = [];
+
+            if (F.o && inMaze(r)) {
+                st.lines = null;
+                if (!st.quiet) {
+                    st.quiet = true;
+                    say('All at once, the forest goes quiet. No more voices, no more animals. Just paths, going in every direction, up and down included.');
+                }
+                if (k3(r) === k3(F.t)) {
+                    heading('A vault under the roots');
+                    say('A small stone room, deep under the roots. In the middle of it sits a wooden chest bound with iron: the treasure.');
+                } else {
+                    var looks = MAZE_LOOK[String(r[2])];
+                    heading(r[2] > 0 ? 'In the canopy' : r[2] < 0 ? 'Under the roots' : 'The quiet forest');
+                    say(looks[Math.floor(hh(F.seed, pcode(p), 0, 9) * looks.length)]);
+                    if (r[2] === 1 && r[0] === F.t[0] && r[1] === F.t[1]) say('A trapdoor in the floor here has a ladder going down.');
+                }
+                if (!st.bomb && --st.bombIn <= 0) {
+                    st.bomb = newBomb();
+                    st.bombIn = BOMB_EVERY[0] + rand(BOMB_EVERY[1] - BOMB_EVERY[0] + 1);
+                    if (st.bomb) say('A calm voice comes from everywhere at once: "Attention, please. A bomb is going to explode in the area ' +
+                        bombText(st.bomb) + ', in ' + BOMB_TIME + ' seconds."');
+                }
+                this.exits();
+                gpsLine();
+                return;
+            }
+
+            // The loud forest.
+            heading('The forest');
+            say(FOREST_LOOK[Math.floor(hh(F.seed, pcode(p), 0, 3) * FOREST_LOOK.length)]);
+            var ex = forestExits(p).filter(function (n) { return D10[n][2] === 0; }), lines = [];
+            if (!first && --st.evIn <= 0 && ex.length) {
+                st.evIn = FOREST_EVENT[0] + rand(FOREST_EVENT[1] - FOREST_EVENT[0] + 1);
+                var safe = ex.filter(function (n) { return !inMaze(rel(add3(p, D10[n]))); });
+                if (Math.random() < 0.5 && safe.length) {
+                    var g = pick(W.forest.go), gd = pick(safe);
+                    st.event = { kind: 'go', d: gd, die: g.die };
+                    lines.push(fillDir(g.hear, gd));
+                } else {
+                    var m = pick(W.forest.move);
+                    st.event = { kind: 'move', die: m.die };
+                    lines.push(m.hear);
+                }
+            }
+            // Two or three things to the sides; never every road deadly.
+            var dirs = shuffle(ex.filter(function (n) { return !st.event || n !== st.event.d; })).slice(0, 2 + rand(3));
+            var deadly = shuffle(W.forest.deadly.slice()), harmless = shuffle(W.forest.harmless.slice());
+            var bads = dirs.map(function () { return Math.random() < 0.5; });
+            var mustLeaveSafe = !(st.event && st.event.kind === 'go') && dirs.length === ex.length;
+            if (mustLeaveSafe && bads.every(Boolean)) bads[bads.length - 1] = false;
+            dirs.forEach(function (d, i) {
+                var t = bads[i] ? deadly.pop() : harmless.pop();
+                st.sens.push({ d: d, kind: bads[i] ? 'deadly' : 'harmless', t: t });
+                lines.push(fillDir(t.hear, d));
+            });
+            // The alarm, if any, comes first; everything else in any order.
+            var alarm = st.event ? lines.shift() : null;
+            lines = shuffle(lines);
+            if (alarm) lines.unshift(alarm);
+            st.lines = lines;
+            this.sayLines();
+            if ((thing = forestThing(p))) say(thing.here);
+            this.exits();
+            gpsLine();
+        },
+
+        sayLines: function () {
+            var st = G.st;
+            var noise = shuffle(W.forest.noise.slice()).slice(0, 1 + rand(2));
+            (st.lines || []).concat(noise).forEach(function (l, i) { say(l, i === 0 && st.event ? 'cms-alarm' : null); });
+        },
+
+        // Something that takes a second: a move (d) or waiting (null).
+        turn: function (d) {
+            var st = G.st, ev = st.event, harmlessText = null;
+            if (d) {
+                if (forestExits(st.pos).indexOf(d) < 0) {
+                    say(d === 'up' || d === 'down' ? 'There\'s no way ' + d + ' from here.' : 'There\'s no path ' + d + ' from here.');
+                    return;
+                }
+                var sn = st.sens.filter(function (x) { return x.d === d; })[0];
+                if (ev && ev.kind === 'go' && d !== ev.d) { forestDie(ev.die); return; }
+                if (sn && sn.kind === 'deadly') { forestDie(fillDir(sn.t.die, d)); return; }
+                if (sn) harmlessText = sn.t.go;
+                st.pos = add3(st.pos, D10[d]);
+                st.moves++;
+                step();
+            } else if (ev) { forestDie(ev.die); return; }
+            st.event = null;
+            if (st.bomb && --st.bomb.left <= 0) {
+                var inside = inBomb(st.bomb, rel(st.pos));
+                st.bomb = null;
+                if (inside) { forestDie('The bomb goes off. You were still inside the area.'); return; }
+                say('BOOM. Somewhere close by, the bomb goes off. Leaves rain down for a long time.');
+            }
+            if (harmlessText) say(harmlessText);
+            this.arrive(false);
+        },
+
+        input: function (c) {
+            var st = G.st, d, m;
+            if (st.dead) return;
+            if (st.phase === 'wake') {
+                if (dirOf(c) && dirOf(c)[0] === 0 && dirOf(c)[1] === 1) { this.enterForest(); return; }
+                hint('You\'d better listen to your computer.');
+                screenSays('Go north!');
+                return;
+            }
+            var p = st.pos, r = rel(p), atT = F.o && k3(r) === k3(F.t);
+            if ((d = dir10(c))) { this.turn(d); return; }
+            if (/^(z|wait|rest|stay|stand still|hide|do nothing)$/.test(c)) { say('You stay where you are.'); this.turn(null); return; }
+            if (/^(l|look|look around)$/.test(c)) { this.arrive2(); return; }
+            if (/^(listen|hear|listen carefully)$/.test(c)) {
+                if (st.lines && st.lines.length && !inMaze(r)) this.sayLines(); else say('It is very quiet.');
+                return;
+            }
+            if (/^(gps|check gps|look at gps|x gps|examine gps|read gps|use gps)$/.test(c) && hasItem('GPS')) { gpsLine(); return; }
+            if (atT && /\b(treasure|chest|box)\b/.test(c) && /^(get|take|pick|grab|open|lift|carry|collect|hold|touch)\b/.test(c)) { this.win(); return; }
+            if (atT && /\b(treasure|chest)\b/.test(c) && c.match(RE_EXAMINE)) { say('A wooden chest bound with iron. It looks heavy, but something tells you it isn\'t.'); return; }
+            if (F.o && !r[0] && !r[1] && !r[2] && /^(talk|ask|speak|say|hello|hi)\b.*/.test(c)) {
+                say('"The treasure is at (' + F.t[0] + ', ' + F.t[1] + ', 0)," the old man says. "Go on. And watch your step."');
+                return;
+            }
+            if (/^(talk|ask|speak|shout|yell|call|say)\b/.test(c)) { say('Nobody answers. The forest is too loud to hear you anyway.'); return; }
+            var thing = forestThing(p);
+            if ((m = c.match(RE_EXAMINE))) {
+                if (thing && findThing([thing], m[1])) say(thing.x);
+                else say('Nothing you need to look at more closely.');
+                return;
+            }
+            if ((m = c.match(RE_GET) || c.match(/^(?:touch|eat|lick|taste|pick|use|move|push|pull|stack|add|open|step on|kick)\s+(.+)$/))) {
+                if (thing && findThing([thing], m[1])) {
+                    if (thing.deadly) forestDie(thing.touch);
+                    else say(thing.touch);
+                } else say('You don\'t see that here.');
+                return;
+            }
+            if (common(c)) return;
+            fallback();
+        },
+
+        arrive2: function () {
+            var st = G.st, p = st.pos, r = rel(p), thing;
+            if (F.o && inMaze(r)) {
+                say(k3(r) === k3(F.t) ? 'A small stone vault. The chest is right in front of you.' : MAZE_LOOK[String(r[2])][Math.floor(hh(F.seed, pcode(p), 0, 9) * 2)]);
+            } else {
+                say(FOREST_LOOK[Math.floor(hh(F.seed, pcode(p), 0, 3) * FOREST_LOOK.length)]);
+                if (st.lines) this.sayLines();
+                if ((thing = forestThing(p))) say(thing.here);
+                if (F.o && !r[0] && !r[1]) say('The old man is still sitting on his stump.');
+            }
+            this.exits();
+            gpsLine();
+        },
+
+        win: function () {
+            say('You lift the chest. It is lighter than you expected, and warm, as if it had been waiting for you all along.');
+            say('The forest goes perfectly still. Then the light changes.');
+            pause(function () { enterStage(8); });
+        }
+    };
 
     /* ===================================================================== */
     /* Stage 6: The Journal                                                   */

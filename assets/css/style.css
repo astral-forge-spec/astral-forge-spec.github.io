@@ -951,3 +951,7 @@ a.more:hover::before {
 .cms-cursor { margin-left: 1px; animation: cms-blink 1s steps(1) infinite; }
 @keyframes cms-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cms-cursor { animation: none; } }
+
+/* Stage 7 */
+.cms-out .cms-alarm { color: #ff9b9b; font-weight: 600; }
+.cms-out .cms-gps { font-size: 0.9rem; }
