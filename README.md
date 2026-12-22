@@ -19,6 +19,8 @@ assets/css/style.css    Shared styles; section colors live at the top
 countably-many-steps/index.html  Countably Many Steps: how to play (no spoilers; keep in sync with the tuning at the top of cms.js)
 assets/js/cms-world.js  Countably Many Steps text: places, things, hotel guests, ballroom people
 assets/js/cms.js        Countably Many Steps engine: stages, parser, shop games, dance floor, saving
+assets/js/cms-td.js     Countably Many Steps, stage 5: the tower defense game on OTTO's screen
+assets/fonts/           Terminus (SIL Open Font License), for the game's machine screens
 nashhack/index.html     NashHack, the older game: playable + rules (keep numbers in sync with the top of nashhack.js)
 assets/js/nashhack.js   NashHack game
 ```

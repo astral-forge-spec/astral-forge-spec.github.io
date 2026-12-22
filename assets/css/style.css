@@ -733,6 +733,7 @@ a.more:hover::before {
   cursor: pointer;
 }
 .cms-canvas[hidden], .cms-out[hidden] { display: none; }
+.cms-canvas.cms-td-on { cursor: crosshair; touch-action: manipulation; }
 
 .cms-form {
   display: flex;

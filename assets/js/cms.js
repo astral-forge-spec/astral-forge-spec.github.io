@@ -5,13 +5,15 @@
    Stage 2  The Market at Noon  shops with games: NIM, Chomp, Mastermind
    Stage 3  The Hotel           countable or not, then two guards and two doors
    Stage 4  The Ballroom        find a partner, then a turn-based dance
-   Stage 5  Under construction
+   Stage 5  A Break             back at the machine; a tower defense game
+                                (cms-td.js) that can't be won fairly
+   Stage 6  Under construction
 
    Text and places live in /assets/js/cms-world.js. The how-to-play page is
    /countably-many-steps/; keep its rules in sync with the tuning below.
 
-   Mounted into <div id="cms">. Progress (the current stage) is saved in
-   localStorage under "cms.v1". */
+   Mounted into <div id="cms">. Progress (the current stage, the step count
+   and a little of the story so far) is saved in localStorage under "cms.v1". */
 (function () {
     'use strict';
 
@@ -32,6 +34,8 @@
     var BACKLEAD_COST = 0.5;
     var TRIP_CHANCE = 1 / 12;      // dancing in street shoes: chance to trip on each beat
     var BLIND_LEAD = 0.12;         // follow: chance your leader leads without looking
+    var END_STAGE = 6;             // "Under construction" for now
+    var TD_HINTS = [3, 5, 8];      // stage 5: losses before each of OTTO's hints
     // Dance floor (NashHack's): walls round the edge, a roped-off centre.
     var HW = 27, HH = 11, RX0 = 5, RX1 = 21, RY0 = 4, RY1 = 6, CX = 13;
 
@@ -117,11 +121,14 @@
 
     // mode: text (typing commands), title (stage card), pause (waiting for
     // Enter), dance, end (under construction).
-    var G = { stage: 0, mode: 'text', st: {}, inv: [], pending: null, confirmRestart: false, fallbacks: 0, steps: 0 };
+    var G = { stage: 0, mode: 'text', st: {}, inv: [], pending: null, confirmRestart: false, fallbacks: 0, steps: 0, story: {} };
 
     // Every step counts: walking, every move in a shop game, every dance
     // beat, failed attempts included. Stage 8 reads the total back to you.
-    function saveGame() { store.save({ stage: G.stage, steps: G.steps }); }
+    // G.story remembers what happened on this run, for the later stages:
+    // wake ('dream' or 'otto'), shop, dance, partner, tdTries.
+    function saveGame() { store.save({ stage: G.stage, steps: G.steps, story: G.story }); }
+    function resetRun() { G.steps = 0; G.story = {}; }
     function step() { G.steps++; saveGame(); }
 
     // A machine's screen: the whole game box turns into a dark terminal.
@@ -196,7 +203,12 @@
                 ['← ↑ → ↓', 'while dancing: step that way'],
                 ['Space', 'while dancing: step in place'],
                 ['Z', 'while dancing: wait out a beat']] },
-        5: { name: 'Under construction', lines: [
+        5: { name: 'A Break', cmds: [
+                ['click / tap', 'when there is something on a screen to click'],
+                ['1  2  3 …', 'number keys pick things on a screen'],
+                ['Space', 'gets things going'],
+                ['Enter', 'carry on when the story pauses']] },
+        6: { name: 'Under construction', lines: [
                 'The rest of the evening is still being built.',
                 'Thank you for dancing.'],
              foot: 'Type restart to start over from the beginning.' }
@@ -245,7 +257,7 @@
         ctx.fillStyle = muted;
         ctx.font = '600 14px ' + serif;
         y += 16;
-        ctx.fillText(n === 5 ? 'THE END, FOR NOW' : 'STAGE ' + n, w / 2, y);
+        ctx.fillText(n === END_STAGE ? 'THE END, FOR NOW' : 'STAGE ' + n, w / 2, y);
         y += big + 12;
         ctx.fillStyle = accent;
         ctx.font = '700 ' + big + 'px ' + serif;
@@ -291,7 +303,7 @@
         ctx.fillStyle = muted;
         ctx.font = 'italic 14px ' + serif;
         y = wrapFill(ctx, c.foot || 'Not every command is here. For all of them, see How to play below.', w / 2, y, w - 32, 19);
-        if (n !== 5) {
+        if (n !== END_STAGE) {
             y += 30;
             ctx.fillStyle = accent;
             ctx.font = '600 16px ' + serif;
@@ -300,12 +312,12 @@
     }
 
     function showCard(n) {
-        G.mode = n === 5 ? 'end' : 'title';
+        G.mode = n === END_STAGE ? 'end' : 'title';
         G.card = n;
         hud.hidden = true; pad.hidden = true; form.hidden = false;
         showScreen('canvas');
         drawCard(n);
-        if (n === 5) setPrompt('>', 'Type restart to start over', 'Enter');
+        if (n === END_STAGE) setPrompt('>', 'Type restart to start over', 'Enter');
         else setPrompt('', 'Press Enter to begin', 'Begin');
     }
 
@@ -317,6 +329,7 @@
     /* --- Stage flow ------------------------------------------------------ */
 
     function enterStage(n) {
+        if (TD) stopTD();
         G.stage = n;
         G.st = {};
         G.inv = [];
@@ -339,6 +352,7 @@
 
     // After a failure: back to the start of the same stage, without the card.
     function retryStage() {
+        if (TD) stopTD();
         G.st = {};
         G.inv = [];
         terminal(false);
@@ -444,14 +458,14 @@
         var c = norm(raw);
 
         if (G.mode === 'end') {
-            if (c === 'restart') { G.steps = 0; enterStage(0); }
+            if (c === 'restart') { resetRun(); enterStage(0); }
             return;
         }
 
         echo(raw);
         if (G.confirmRestart) {
             G.confirmRestart = false;
-            if (c === 'restart' || c === 'yes' || c === 'y') { G.steps = 0; enterStage(0); return; }
+            if (c === 'restart' || c === 'yes' || c === 'y') { resetRun(); enterStage(0); return; }
             say('All right, carrying on.');
         }
         if (c === 'restart' && G.stage > 0) {
@@ -459,7 +473,7 @@
             say('Start over from the very beginning? Type `restart` again to confirm.');
             return;
         }
-        if (c === 'restart') { G.steps = 0; enterStage(0); return; }
+        if (c === 'restart') { resetRun(); enterStage(0); return; }
         STAGES[G.stage].input(c, raw);
     }
 
@@ -552,6 +566,7 @@
             if (/^\.\/src\b/.test(t)) { screenSays('OTTO is already running.'); return; }
             if (RE_NEXT.test(t)) {
                 screenSays('next_stage();');
+                G.story.wake = 'otto';
                 pause(function () {
                     terminal(false);
                     say('The face on the screen goes perfectly still. The street seems to fold in on itself, like a page being turned, and the ground comes up gently to meet you.');
@@ -562,6 +577,7 @@
             screenSays('"' + otto(t) + '"');
             G.st.chats++;
             if (G.st.chats >= CHAT_TURNS) {
+                G.story.wake = 'dream';
                 pause(function () {
                     terminal(false);
                     say('You feel a little bit dizzy, so you lay down on the ground.');
@@ -981,6 +997,7 @@
             if (r.win) {
                 say(game.win);
                 addItem('dance shoes');
+                G.story.shop = st.shop.game;
                 say('You have a pair of dance shoes. They fit perfectly, which is somehow not a surprise.');
                 st.game = null;
                 pause(function () { enterStage(3); });
@@ -1620,6 +1637,8 @@
             say('The last note rings out. You and ' + p.name + ' finish together, a little out of breath. ' +
                 subjP(p.p).charAt(0).toUpperCase() + subjP(p.p).slice(1) + ' ' + verbS(p.p, 'laugh') + ' and ' + verbS(p.p, 'thank') + ' you for the dance.');
             say('Around you the room glows. For a moment, everything that happened tonight, the screen on the wall, the city, the market, the hotel, seems to have been leading here.');
+            G.story.dance = D.kind;
+            G.story.partner = { name: p.name, p: p.p };
             pause(function () { enterStage(5); });
         } else {
             if (D.msg) say(D.msg);
@@ -1683,8 +1702,140 @@
             '<div class="cms-msg" aria-live="polite">' + (D.msg ? esc(D.msg) : '&nbsp;') + '</div>';
     }
 
+
+    /* ===================================================================== */
+    /* Stage 5: A Break                                                       */
+    /* ===================================================================== */
+
+    var DANCE_BEAT = {
+        waltz: 'the lilting one-two-three of the waltz',
+        rumba: 'the slow, swaying beat of the rumba',
+        mambo: 'the bright, punchy beat of the mambo'
+    };
+    var TD_QUIPS = ['"Again?"', '"One more round. You need the break more than the slimes do."',
+                    '"You are very determined. I like that."', '"The slimes are not personal. Probably."'];
+    var TD_HINT_TEXT = [
+        '"You know, I wrote that game in one night. I never got around to checking everything."',
+        '"Here is a secret: the game never checks where you build."',
+        '"All right, just between us: you can build on the road. Nothing can walk through a tower."'
+    ];
+
+    var TD = null;
+
+    function startTD() {
+        G.story.tdTries = (G.story.tdTries || 0) + 1;
+        saveGame();
+        G.mode = 'td';
+        form.hidden = true;
+        showScreen('canvas');
+        canvas.classList.add('cms-td-on');
+        root.focus({ preventScroll: true });
+        TD = window.CMS_TD.mount(canvas, {
+            onEnd: function (won) {
+                G.mode = 'pause';
+                form.hidden = false;
+                setPrompt('', 'Press Enter to continue', 'Continue');
+                G.pending = function () {
+                    stopTD();
+                    if (won) STAGES[5].won();
+                    else retryStage();
+                };
+            }
+        });
+    }
+
+    function stopTD() {
+        if (!TD) return;
+        TD.stop();
+        TD = null;
+        canvas.classList.remove('cms-td-on');
+        showScreen('out');
+    }
+
+    STAGES[5] = {
+        start: function (retry) {
+            var s = G.story, p = s.partner || { name: 'your partner', p: 'them' };
+            G.st = {};
+            if (retry) { this.screen(); return; }
+            textMode();
+            say('"That was a great dance!" You high-five ' + p.name + ', and the music keeps playing in your ears. ' +
+                'The ' + (DANCE_BEAT[s.dance] || DANCE_BEAT.waltz).slice(4) + ' keeps reminding you of how beautifully the two of you danced.');
+            say('You close your eyes, to hold on to the beat a little longer...');
+            pause(function () {
+                clearOut();
+                say('You open your eyes, and find yourself back at the machine you met after dinner.');
+                if (s.wake === 'otto') {
+                    say('The face on the screen is smiling at you.');
+                    screenSays('"That was a great experience, wasn\'t it? I sent you there for something fun, and now I\'m bringing you back."');
+                } else {
+                    say('"Wait, was it all a dream?" You look around. It\'s the same street, but somehow it doesn\'t look as familiar as it should.');
+                }
+                pause(function () {
+                    clearOut();
+                    say('"I really hope I get another dance," you think. "What did ' + p.name + ' think of it? Did ' + subjP(p.p) +
+                        ' actually not like it much, because I\'m still pretty new to this?"');
+                    say('Before you can think any further, the screen flickers. The face goes away, and a game loads in its place: chunky grey buttons, a green field, and a title in big yellow letters.');
+                    say('You\'re tired anyway, and a little entertainment sounds good.');
+                    pause(function () { STAGES[5].screen(); });
+                });
+            });
+        },
+
+        // OTTO's terminal, before each game.
+        screen: function () {
+            var tries = G.story.tdTries || 0, h = -1;
+            G.st = { screen: true };
+            terminal(true);
+            textMode('$');
+            if (!tries) screenSays('"You need a break."');
+            else {
+                screenSays(TD_QUIPS[(tries - 1) % TD_QUIPS.length]);
+                TD_HINTS.forEach(function (n, i) { if (tries >= n) h = i; });
+                if (h >= 0) screenSays(TD_HINT_TEXT[h]);
+            }
+            screenSays('BREAKTIME DEFENSE v1.0 is loaded. Type play to ' + (tries ? 'play again.' : 'start.'));
+        },
+
+        input: function (c, raw) {
+            if (!G.st.screen) { fallback(); return; }
+            var t = raw.trim().toLowerCase(), m;
+            if (/^(play|start|again|play again|yes|y|run|go|ok|okay|sure|\.\/breaktime|breaktime|\.\/td)$/.test(t)) { startTD(); return; }
+            if (/^ls(\s+-[a-z]+)*(\s+\.?\/?)?$/.test(t)) { screenSays('src.c  src  breaktime.c  breaktime'); return; }
+            if ((m = t.match(/^cat\s+(\S+)$/))) {
+                var f = m[1].replace(/^\.\//, '');
+                if (f === 'breaktime.c') pre(W.tdSrc, 'cms-pre cms-code');
+                else if (f === 'src.c') pre(W.src, 'cms-pre cms-code');
+                else if (f === 'src' || f === 'breaktime') screenSays('ELF>@@@8 @@@ ��� __libc_start_main � GLIBC_2.34 ...');
+                else screenSays('cat: ' + m[1] + ': No such file or directory');
+                return;
+            }
+            if (/^(no|n|quit|exit|stop|leave|go home|walk away)$/.test(t)) {
+                screenSays('"You need a break. Trust me."');
+                return;
+            }
+            screenSays('"' + otto(t) + '"');
+        },
+
+        won: function () {
+            terminal(true);
+            clearOut();
+            screenSays('"Feeling better?"');
+            pause(function () {
+                terminal(false);
+                say('You do feel better. The street is quiet now, and the screen has gone dark. It\'s late. You should probably go home.');
+                pause(function () { enterStage(6); });
+            });
+        }
+    };
+
     root.addEventListener('keydown', function (e) {
-        if (G.mode !== 'dance' || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (TD && e.target === root) {
+            if (G.mode === 'td' && TD.key(e.key.length === 1 ? e.key.toLowerCase() : e.key)) e.preventDefault();
+            else if (G.mode === 'pause' && e.key === 'Enter') { e.preventDefault(); handle(''); }
+            return;
+        }
+        if (G.mode !== 'dance') return;
         var k = e.key.length === 1 ? e.key.toLowerCase() : e.key, a = null;
         if (k === 'ArrowUp' || k === 'w' || k === 'k') a = 'up';
         else if (k === 'ArrowDown' || k === 's' || k === 'j') a = 'down';
@@ -1704,12 +1855,13 @@
         root.focus({ preventScroll: true });
     });
 
-    window.addEventListener('resize', redraw);
+    window.addEventListener('resize', function () { if (TD) TD.resize(); else redraw(); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
 
     /* --- Boot ------------------------------------------------------------ */
 
-    var saved = store.load(), first = saved && saved.stage >= 0 && saved.stage <= 5 ? saved.stage : 0;
+    var saved = store.load(), first = saved && saved.stage >= 0 && saved.stage <= END_STAGE ? saved.stage : 0;
     G.steps = saved && saved.steps > 0 ? saved.steps : 0;
+    G.story = saved && saved.story && typeof saved.story === 'object' ? saved.story : {};
     enterStage(first);
 })();

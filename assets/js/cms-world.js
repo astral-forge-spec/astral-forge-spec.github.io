@@ -326,8 +326,34 @@
         { name: 'Rowan', p: 'them', desc: 'someone in a velvet jacket, leaning on a pillar by the floor' }
     ];
 
+    // Stage 5: what `cat breaktime.c` shows on OTTO's terminal.
+    var tdSrc = [
+        '/* BREAKTIME DEFENSE v1.0',
+        ' * (c) 2000. Written in one night. */',
+        '#include "breaktime.h"',
+        '',
+        'int build(int x, int y, int type)',
+        '{',
+        '    if (gold < cost[type])',
+        '        return NO_GOLD;',
+        '    if (map[y][x] == TREE || tower[y][x])',
+        '        return TAKEN;',
+        '    /* TODO: check that (x, y) is grass */',
+        '    tower[y][x] = type;',
+        '    gold -= cost[type];',
+        '    return OK;',
+        '}',
+        '',
+        'void crawl(struct slime *s)',
+        '{',
+        '    if (tower[s->next.y][s->next.x])',
+        '        return;    /* wait */',
+        '    s->pos = s->next;',
+        '}'
+    ].join('\n');
+
     window.CMS_WORLD = {
-        intro: intro, src: src,
+        intro: intro, src: src, tdSrc: tdSrc,
         city: city, cityNoRoad: cityNoRoad, cityDiagonal: cityDiagonal, north: north, door: door, cityHints: cityHints,
         marketStart: marketStart, shops: shops, streets: streets, marketEdge: marketEdge, marketLook: marketLook,
         groups: groups, passersby: passersby, partners: partners
