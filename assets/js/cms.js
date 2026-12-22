@@ -10,7 +10,8 @@
    Stage 6  The Journal         home; finish the day's journal from memory
    Stage 7  Go North            a loud, deadly forest; an old man; a quiet
                                 3D maze with bombs; the treasure
-   Stage 8  Under construction
+   Stage 8  The Treasure        back where it started; OTTO has something to say
+   Stage 9  (the end)           the title, and restart
 
    Text and places live in /assets/js/cms-world.js. The how-to-play page is
    /countably-many-steps/; keep its rules in sync with the tuning below.
@@ -37,7 +38,7 @@
     var BACKLEAD_COST = 0.5;
     var TRIP_CHANCE = 1 / 12;      // dancing in street shoes: chance to trip on each beat
     var BLIND_LEAD = 0.12;         // follow: chance your leader leads without looking
-    var END_STAGE = 8;             // "Under construction" for now
+    var END_STAGE = 9;             // the final title screen
     var TD_HINTS = [3, 5, 8];      // stage 5: losses before each of OTTO's hints
     // Dance floor (NashHack's): walls round the edge, a roped-off centre.
     var HW = 27, HH = 11, RX0 = 5, RX1 = 21, RY0 = 4, RY1 = 6, CX = 13;
@@ -148,7 +149,7 @@
     /* --- Game state ------------------------------------------------------ */
 
     // mode: text (typing commands), title (stage card), pause (waiting for
-    // Enter), dance, end (under construction).
+    // Enter), dance, end (the final title screen).
     var G = { stage: 0, mode: 'text', st: {}, inv: [], pending: null, confirmRestart: false, fallbacks: 0, steps: 0, story: {} };
 
     // Every step counts: walking, every move in a shop game, every dance
@@ -245,10 +246,11 @@
                 ['examine [thing] / x', 'look closely at something'],
                 ['wait / z', 'let a moment pass'],
                 ['talk to [someone]', 'talk to someone']] },
-        8: { name: 'Under construction', lines: [
-                'The rest of the evening is still being built.',
-                'Thank you for dancing.'],
-             foot: 'Type restart to start over from the beginning.' }
+        8: { name: 'The Treasure', cmds: [
+                ['open [thing]', 'open something'],
+                ['Enter', 'carry on when the story pauses']] },
+        9: { name: 'Countably Many Steps', lines: [],
+             foot: 'Type restart to play again.' }
     };
 
     function cssVar(name, fallback) {
@@ -294,7 +296,7 @@
         ctx.fillStyle = muted;
         ctx.font = '600 14px ' + serif;
         y += 16;
-        ctx.fillText(n === END_STAGE ? 'THE END, FOR NOW' : 'STAGE ' + n, w / 2, y);
+        ctx.fillText(n === END_STAGE ? 'THE END' : 'STAGE ' + n, w / 2, y);
         y += big + 12;
         ctx.fillStyle = accent;
         ctx.font = '700 ' + big + 'px ' + serif;
@@ -354,7 +356,7 @@
         hud.hidden = true; pad.hidden = true; form.hidden = false;
         showScreen('canvas');
         drawCard(n);
-        if (n === END_STAGE) setPrompt('>', 'Type restart to start over', 'Enter');
+        if (n === END_STAGE) setPrompt('>', 'Type restart to play again', 'Enter');
         else setPrompt('', 'Press Enter to begin', 'Begin');
     }
 
@@ -1871,6 +1873,77 @@
         }
     };
 
+
+    /* ===================================================================== */
+    /* Stage 8: The Treasure                                                  */
+    /* ===================================================================== */
+
+    STAGES[8] = {
+        start: function () {
+            G.st = { tries: 0 };
+            textMode();
+            heading('Outside the restaurant');
+            say('The light fades, and you are standing on a street you know. It\'s the evening again. There is the restaurant with the steamed-up windows, where you had dinner the night all of this started. People walk past, talking and laughing. Cars hiss by on the wet road.');
+            say('You are holding the treasure: a wooden chest bound with iron, warm in your arms.');
+            say('Around the corner, set into the wall, is the machine. Its screen is dark. It has been shut down.');
+        },
+
+        input: function (c) {
+            var st = G.st;
+            if (st.done) return;
+            if (/\b(treasure|chest|box|lid)\b/.test(c) && /^(open|unlock|lift|look in|look inside|unlatch)\b/.test(c)) { this.open(); return; }
+            if (/\b(machine|screen|otto|keyboard|computer)\b/.test(c)) {
+                if (/^(talk|say|ask|type|hello|hi|hey)\b/.test(c) || c.match(RE_EXAMINE) || /^(turn on|switch on|start|wake|boot|press|touch|use)\b/.test(c)) {
+                    say('The screen stays dark. Whatever OTTO has to say, it isn\'t ready to say it yet.');
+                    return;
+                }
+            }
+            if (/\b(treasure|chest)\b/.test(c) && c.match(RE_EXAMINE)) { say('A wooden chest bound with iron. It is warm, and very slightly humming.'); return; }
+            if (/\b(restaurant|people|street|window|windows|cars)\b/.test(c) && c.match(RE_EXAMINE)) { say('Everything is exactly as you left it. Nobody seems to have noticed that you were gone.'); return; }
+            if (dirOf(c)) { say('You walk a few steps, and come back. You don\'t want to go anywhere else with the chest still closed.'); return; }
+            if (common(c)) return;
+            st.tries++;
+            say(st.tries >= 2 ? 'The chest is warm in your arms. Maybe it\'s time to open it.' : pick(FALLBACKS));
+        },
+
+        open: function () {
+            G.st.done = true;
+            say('You open the treasure.');
+            say('Light pours out of it, brighter and brighter, until it is all you can see. The noise of the street fades: the people, the cars, the clink of plates in the restaurant. Everything disappears, except you, and the machine.');
+            say('With a soft click, the machine turns itself on.');
+            pause(function () {
+                terminal(true);
+                STAGES[8].speak(0);
+            });
+        },
+
+        // OTTO's lines, one at a time, each typed out.
+        speak: function (i) {
+            var lines = W.finale, el;
+            if (i >= lines.length) {
+                pause(function () { STAGES[8].partner(); });
+                return;
+            }
+            outEl.querySelectorAll('.cms-hint').forEach(function (x) { x.remove(); });
+            el = document.createElement('p');
+            el.className = 'cms-term';
+            outEl.appendChild(el);
+            var line = lines[i].replace('{steps}', G.steps.toLocaleString('en-US')).replace('{s}', G.steps === 1 ? '' : 's');
+            typewrite(el, line, function () {
+                if (i === lines.length - 1) STAGES[8].speak(i + 1);
+                else pause(function () { STAGES[8].speak(i + 1); });
+            });
+        },
+
+        partner: function () {
+            var p = G.story.partner || { name: 'Your partner', p: 'them' };
+            terminal(false);
+            say('The light softens, and the street comes back, little by little: the people, the cars, the restaurant windows.');
+            say('You turn around. ' + p.name + ', the person you danced with at the social, is walking toward you.');
+            say('"Hey," ' + subjP(p.p) + ' ' + verbS(p.p, 'say') + '. "Want to dance another one?"');
+            pause(function () { enterStage(END_STAGE); });
+        }
+    };
 
     /* ===================================================================== */
     /* Stage 7: Go North                                                      */

@@ -326,6 +326,21 @@
         { name: 'Rowan', p: 'them', desc: 'someone in a velvet jacket, leaning on a pillar by the floor' }
     ];
 
+    // Stage 8: what OTTO says at the end, one line at a time.
+    var finale = [
+        'Hey. You found the treasure. Congratulations.',
+        'It took you {steps} step{s} to get here.',
+        'Life is hard sometimes, a lot like this game.',
+        'Not every problem has a solution. But the mind that got you through all of this will carry you toward one more often than you think.',
+        'So listen: don\'t worry so much.',
+        'When the problems pile up, take them one at a time,',
+        'and whatever you do, don\'t forget the people around you.',
+        'Thank the ones who helped you. Get to know the ones you haven\'t met yet.',
+        'Maybe they\'re curious about the same things you are. Maybe they have an idea they haven\'t told anyone yet.',
+        'You only get countably many steps in a life. Slow down, and make every one of them count.',
+        'And you only get countably many moments with the people around you. Spend them well.'
+    ];
+
     // Stage 7: the forest. Every run reshuffles where things are, but a kind
     // of thing always means the same: animals, drops and stings kill you;
     // people, machines and odd sights don't. ({dir} is filled in.)
@@ -446,7 +461,7 @@
     ].join('\n');
 
     window.CMS_WORLD = {
-        intro: intro, src: src, tdSrc: tdSrc, forest: forest,
+        intro: intro, src: src, tdSrc: tdSrc, forest: forest, finale: finale,
         city: city, cityNoRoad: cityNoRoad, cityDiagonal: cityDiagonal, north: north, door: door, cityHints: cityHints,
         marketStart: marketStart, shops: shops, streets: streets, marketEdge: marketEdge, marketLook: marketLook,
         groups: groups, passersby: passersby, partners: partners
