@@ -56,7 +56,7 @@
             <tr><td><code>help</code></td><td></td><td>Show the commands for the current stage.</td></tr>
             <tr><td><code>restart</code></td><td></td><td>Start over from the very beginning. Type it twice to confirm.</td></tr>
         </table>
-        <p>Some people you meet will explain their own games, and tell you how to make your moves. In a shop, <code>rules</code> repeats them and <code>look</code> shows the board again.</p>
+        <p>Some people you meet will explain their own games, and tell you how to make your moves. In a shop, the board is drawn above the story: click or tap it to make your move, or type the move if you prefer. <code>rules</code> repeats the rules.</p>
         </section>
 
         <section class="card">
@@ -65,8 +65,8 @@
         <table>
             <tr><th>Dance</th><th>Rhythm</th><th>On the floor</th></tr>
             <tr><td>Waltz</td><td>Q Q Q, twelve times</td><td>Couples travel around the room, counterclockwise.</td></tr>
-            <tr><td>Rumba</td><td>S - Q Q, nine times</td><td>Couples stay in their own spot and sway back and forth.</td></tr>
-            <tr><td>Mambo</td><td>Q Q S -, nine times</td><td>Couples stay in their own spot and sway back and forth.</td></tr>
+            <tr><td>Rumba</td><td>S - Q Q, nine times</td><td>Couples stay on their own spot and rock back and forth.</td></tr>
+            <tr><td>Mambo</td><td>Q Q S -, nine times</td><td>Couples stay on their own spot and rock back and forth.</td></tr>
         </table>
         <p>A quick (Q) is one beat and a slow (S) is two. The timeline above the floor shows the rhythm, with the current beat highlighted.</p>
         <ul>
@@ -79,21 +79,37 @@
             <tr><td>Space</td><td>Step in place</td><td>Step without traveling</td></tr>
             <tr><td>Z or .</td><td>Wait</td><td>Hold the second beat of a slow</td></tr>
         </table>
-        <p class="muted">Click the dance floor first so it receives your keys. On a phone, use the buttons.</p>
+        <p class="muted">Click the game first so it receives your keys. On a phone, use the buttons.</p>
+        <h3>The floor</h3>
+        <p>The floor is drawn like a roguelike map, the same as in <a href="/nashhack/">NashHack</a>: <code>#</code> is the wall, and the middle of the room is roped off.</p>
+        <ul>
+            <li><b>Your couple</b> takes two tiles: the leader <span class="nh-lead">@</span> and the follower <span class="nh-follow">@</span>. The follower is <b>in front</b>, moving backwards. Whichever one is you is underlined.</li>
+            <li>A step moves the couple one tile, and the follower ends up one tile further on. Stepping the opposite way spins the couple in place, so leader and follower swap tiles.</li>
+            <li>Other couples are two letters, the capital one leading. They only move on step beats.</li>
+        </ul>
+        <table>
+            <tr><th>Couple</th><th>In a waltz</th><th>In a rumba or mambo</th></tr>
+            <tr><td><b class="nh-c nh-c-P">Pp</b> Pros</td><td>One tile a beat along the line of dance. They step aside when blocked.</td><td>Rock one tile forward and back on their spot. They wait if you're in the way.</td></tr>
+            <tr><td><b class="nh-c nh-c-N">Nn</b> Newcomers</td><td>Sometimes stop, sometimes drift sideways without looking, even into you.</td><td>Rock on their spot, and sometimes drift sideways without looking, even into you.</td></tr>
+            <tr><td><b class="nh-c nh-c-S">Ss</b> Showboats</td><td>Two tiles in one beat, then pose for a beat.</td><td>Rock every other beat, posing in between.</td></tr>
+            <tr><td><b class="nh-c nh-c-B">Bb</b> Bulldozers</td><td>One tile a beat. They never step aside, and barge into you if you're in the way.</td><td>Rock on their spot, and barge into you if you're in the way.</td></tr>
+        </table>
+        <p>In a waltz, the line of dance runs counterclockwise: left along the top, down the left side, right along the bottom, up the right side. The arrows on the rope show the way. Keep moving with it: if you stand still (step in place, or fail to step), any couple coming along the line of dance behind you runs straight into you.</p>
         <h3>Lead or follow</h3>
-        <p>You choose before you dance. Your couple is drawn in the middle of a tile: the leader is the blue dot, the follower the pink one, and yours is outlined in white.</p>
+        <p>You choose before you dance.</p>
         <ul>
             <li><b>Lead:</b> you choose every step.</li>
-            <li><b>Follow:</b> each beat, your partner's lead is shown above the floor and as an arrow on it. Matching it is free. Doing anything else on a step beat is a back-lead: the couple goes your way, at the cost of half a life. Sometimes your leader leads without looking, and a back-lead is the better deal.</li>
+            <li><b>Follow:</b> each beat, your partner's lead is shown above the floor. Matching it is free. Doing anything else on a step beat is a back-lead: the couple goes your way, at the cost of half a life. Sometimes your leader leads without looking, and a back-lead is the better deal.</li>
         </ul>
         <h3>Lives</h3>
         <p>You have 3 lives. Each of these costs one:</p>
         <ul>
             <li>stepping on a wait beat, or waiting on a step beat;</li>
-            <li>stepping into a wall or another couple;</li>
-            <li>letting another couple step into you.</li>
+            <li>stepping into the wall, the rope or another couple (you or your partner);</li>
+            <li>a couple bumping into you;</li>
+            <li>tripping: if you dance in street shoes, each beat has a 1 in 12 chance that you trip.</li>
         </ul>
-        <p>You lose at most one life per beat. A dashed circle shows where a couple will step next, and a small amber arrow marks a couple that is about to drift one tile at the start of the next phrase. If you run out of lives, your partner leaves you mid-dance.</p>
+        <p>You lose at most one life per beat. If you run out of lives, your partner leaves you mid-dance. There's no score and no cutoff: finish the song and you're done.</p>
         </section>
 
         <section class="card">

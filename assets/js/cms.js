@@ -30,13 +30,16 @@
     var NOTICE_TURNS = 3;          // stage 4: turns you have to ask someone who noticed you
     var DANCE_LIVES = 3;
     var BACKLEAD_COST = 0.5;
-    var BLIND_LEAD = 0.15;         // follow: chance your leader leads without looking
-    var FW = 13, FH = 9;           // dance floor, in tiles
+    var TRIP_CHANCE = 1 / 12;      // dancing in street shoes: chance to trip on each beat
+    var BLIND_LEAD = 0.12;         // follow: chance your leader leads without looking
+    // Dance floor (NashHack's): walls round the edge, a roped-off centre.
+    var HW = 27, HH = 11, RX0 = 5, RX1 = 21, RY0 = 4, RY1 = 6, CX = 13;
 
     /* --- DOM ------------------------------------------------------------- */
 
     root.innerHTML =
         '<div class="cms-screen">' +
+            '<div class="cms-panel" hidden></div>' +
             '<div class="cms-out" aria-live="polite"></div>' +
             '<canvas class="cms-canvas" hidden></canvas>' +
         '</div>' +
@@ -56,6 +59,8 @@
         '</form>';
 
     var outEl = root.querySelector('.cms-out');
+    var panel = root.querySelector('.cms-panel');
+    var screenEl = root.querySelector('.cms-screen');
     var canvas = root.querySelector('.cms-canvas');
     var hud = root.querySelector('.cms-hud');
     var pad = root.querySelector('.cms-pad');
@@ -112,7 +117,26 @@
 
     // mode: text (typing commands), title (stage card), pause (waiting for
     // Enter), dance, end (under construction).
-    var G = { stage: 0, mode: 'text', st: {}, inv: [], pending: null, confirmRestart: false, fallbacks: 0 };
+    var G = { stage: 0, mode: 'text', st: {}, inv: [], pending: null, confirmRestart: false, fallbacks: 0, steps: 0 };
+
+    // Every step counts: walking, every move in a shop game, every dance
+    // beat, failed attempts included. Stage 8 reads the total back to you.
+    function saveGame() { store.save({ stage: G.stage, steps: G.steps }); }
+    function step() { G.steps++; saveGame(); }
+
+    // A machine's screen: the whole game box turns into a dark terminal.
+    function terminal(on) {
+        if (on === root.classList.contains('cms-terminal')) return;
+        root.classList.toggle('cms-terminal', on);
+        clearOut();
+    }
+
+    // The board drawn above the story while you play a shop's game.
+    function showPanel(on) {
+        panel.hidden = !on;
+        screenEl.classList.toggle('cms-split', on);
+        if (!on) panel.innerHTML = '';
+    }
 
     function setPrompt(label, placeholder, button) {
         promptEl.textContent = label;
@@ -287,8 +311,7 @@
 
     function redraw() {
         if (canvas.hidden) return;
-        if (G.mode === 'dance') drawFloor();
-        else if (G.card) drawCard(G.card);
+        if (G.card && G.mode !== 'dance') drawCard(G.card);
     }
 
     /* --- Stage flow ------------------------------------------------------ */
@@ -298,7 +321,9 @@
         G.st = {};
         G.inv = [];
         G.fallbacks = 0;
-        store.save({ stage: n });
+        saveGame();
+        terminal(false);
+        showPanel(false);
         clearOut();
         if (n === 0) { G.card = null; showScreen('out'); STAGES[0].start(); }
         else showCard(n);
@@ -307,6 +332,7 @@
     function beginStage() {
         G.card = null;
         showScreen('out');
+        showPanel(false);
         clearOut();
         STAGES[G.stage].start(false);
     }
@@ -315,6 +341,8 @@
     function retryStage() {
         G.st = {};
         G.inv = [];
+        terminal(false);
+        showPanel(false);
         clearOut();
         STAGES[G.stage].start(true);
     }
@@ -416,14 +444,14 @@
         var c = norm(raw);
 
         if (G.mode === 'end') {
-            if (c === 'restart') { store.save({ stage: 0 }); enterStage(0); }
+            if (c === 'restart') { G.steps = 0; enterStage(0); }
             return;
         }
 
         echo(raw);
         if (G.confirmRestart) {
             G.confirmRestart = false;
-            if (c === 'restart' || c === 'yes' || c === 'y') { enterStage(0); return; }
+            if (c === 'restart' || c === 'yes' || c === 'y') { G.steps = 0; enterStage(0); return; }
             say('All right, carrying on.');
         }
         if (c === 'restart' && G.stage > 0) {
@@ -431,7 +459,7 @@
             say('Start over from the very beginning? Type `restart` again to confirm.');
             return;
         }
-        if (c === 'restart') { enterStage(0); return; }
+        if (c === 'restart') { G.steps = 0; enterStage(0); return; }
         STAGES[G.stage].input(c, raw);
     }
 
@@ -444,7 +472,34 @@
 
     canvas.addEventListener('click', function () {
         if (G.mode === 'title') beginStage();
-        else if (G.mode === 'dance') root.focus({ preventScroll: true });
+    });
+    hud.addEventListener('click', function () { if (G.mode === 'dance') root.focus({ preventScroll: true }); });
+
+    // Shop boards: clicking plays a move exactly as if it had been typed.
+    panel.addEventListener('click', function (e) {
+        var g = G.st.game, b = e.target.closest('button');
+        if (!b || !g || g.over || G.mode !== 'text') return;
+        var cmd = b.getAttribute('data-cmd'), mm = b.getAttribute('data-mm');
+        if (cmd) { handle(cmd); return; }
+        if (!mm) return;
+        mm = mm.split(' ');
+        if (mm[0] === 'add' && g.cur.length < 4) g.cur.push(mm[1]);
+        else if (mm[0] === 'del') g.cur.splice(+mm[1], 1);
+        else if (mm[0] === 'clear') g.cur = [];
+        GAMES[G.st.shop.game].show(g);
+    });
+    // Chomp: light up everything a bite would take.
+    panel.addEventListener('mouseover', function (e) {
+        var b = e.target.closest('.cms-sq[data-c]');
+        panel.querySelectorAll('.cms-hot').forEach(function (x) { x.classList.remove('cms-hot'); });
+        if (!b) return;
+        var c = +b.getAttribute('data-c'), r = +b.getAttribute('data-r');
+        panel.querySelectorAll('.cms-sq[data-c]').forEach(function (x) {
+            if (+x.getAttribute('data-c') >= c && +x.getAttribute('data-r') >= r) x.classList.add('cms-hot');
+        });
+    });
+    panel.addEventListener('mouseleave', function () {
+        panel.querySelectorAll('.cms-hot').forEach(function (x) { x.classList.remove('cms-hot'); });
     });
 
     /* ===================================================================== */
@@ -475,9 +530,12 @@
     STAGES[0] = {
         start: function () {
             G.st = { chats: 0 };
-            textMode('You typed:');
             sayAll(W.intro);
-            screenSays('"Hey, my name is OTTO, how are you doing?"');
+            pause(function () {
+                terminal(true);
+                textMode('You typed:');
+                screenSays('"Hey, my name is OTTO, how are you doing?"');
+            });
         },
         input: function (c, raw) {
             var t = raw.trim().toLowerCase(), m;
@@ -494,16 +552,22 @@
             if (/^\.\/src\b/.test(t)) { screenSays('OTTO is already running.'); return; }
             if (RE_NEXT.test(t)) {
                 screenSays('next_stage();');
-                say('The face on the screen goes perfectly still. The street seems to fold in on itself, like a page being turned, and the ground comes up gently to meet you.');
-                pause(function () { enterStage(1); });
+                pause(function () {
+                    terminal(false);
+                    say('The face on the screen goes perfectly still. The street seems to fold in on itself, like a page being turned, and the ground comes up gently to meet you.');
+                    pause(function () { enterStage(1); });
+                });
                 return;
             }
             screenSays('"' + otto(t) + '"');
             G.st.chats++;
             if (G.st.chats >= CHAT_TURNS) {
-                say('You feel a little bit dizzy, so you lay down on the ground.');
-                say('The brick is cool against your cheek. The last thing you see is the green face on the screen, blinking slowly, as if it were waiting for you to type something else.');
-                pause(function () { enterStage(1); });
+                pause(function () {
+                    terminal(false);
+                    say('You feel a little bit dizzy, so you lay down on the ground.');
+                    say('The brick is cool against your cheek. The last thing you see is the green face on the screen, blinking slowly, as if it were waiting for you to type something else.');
+                    pause(function () { enterStage(1); });
+                });
             }
         }
     };
@@ -575,6 +639,7 @@
                     return;
                 }
                 st.pos = [p[0] + d[0], p[1] + d[1]];
+                step();
                 if (st.pos[1] === 3) {
                     sayAll(W.door);
                     pause(function () { enterStage(2); });
@@ -627,6 +692,16 @@
         }
     }
 
+    // The shop games are drawn in the panel above the story. Anything with
+    // data-cmd is clickable and is played exactly as if it had been typed.
+    function board(g, html, note) {
+        panel.innerHTML = '<div class="cms-board-head">' + esc(G.st.shop ? G.st.shop.name : '') + '</div>' +
+            html + '<div class="cms-board-note">' + fmt(g.over ? '' : note || '') + '</div>';
+        panel.classList.toggle('cms-off', !!g.over);
+        showPanel(true);
+        scrollOut();
+    }
+
     // NIM ------------------------------------------------------------------
 
     function xorAll(a) { return a.reduce(function (x, v) { return x ^ v; }, 0); }
@@ -639,9 +714,19 @@
             return { piles: p };
         },
         show: function (g) {
-            pre(g.piles.map(function (v, i) {
-                return 'Pile ' + (i + 1) + '  ' + (v ? new Array(v + 1).join('● ') : '-').trim() + (v ? '  (' + v + ')' : '');
-            }).join('\n'), 'cms-pre cms-board');
+            var h = '<div class="cms-nim">';
+            g.piles.forEach(function (v, i) {
+                h += '<div class="cms-pile"><span class="cms-pile-n">' + (i + 1) + '</span>';
+                for (var k = 0; k < v; k++) {
+                    var cmd = 'take ' + (v - k) + ' from pile ' + (i + 1);
+                    h += '<button type="button" class="cms-coin" data-cmd="' + cmd + '" aria-label="' + cmd + '"></button>';
+                }
+                if (g.last && g.last[0] === i) for (k = 0; k < g.last[1]; k++) h += '<span class="cms-coin cms-gone"></span>';
+                h += '</div>';
+            });
+            board(g, h + '</div>', g.last
+                ? 'The numismatist took ' + g.last[1] + ' from pile ' + (g.last[0] + 1) + ' (faded). Your move: click a coin to take it and every coin to its right.'
+                : 'Your move: click a coin to take it and every coin to its right.');
         },
         move: function (g, c) {
             var m = c.match(/^(?:take|remove|grab|get|pick|i take)?\s*(all|\d+)\s*(?:coins?)?\s*(?:from|off|of|in|on)?\s*(?:pile|p)?\s*#?\s*(\d+)$/);
@@ -652,6 +737,7 @@
             if (!have) return { bad: '"That pile is empty."' };
             if (n < 1 || n > have) return { bad: '"You can take between 1 and ' + have + ' from that pile."' };
             g.piles[pile] -= n;
+            g.last = null;
             say('You take ' + n + ' coin' + (n > 1 ? 's' : '') + ' from pile ' + (pile + 1) + '.');
             if (xorAll(g.piles) === 0 && g.piles.every(function (v) { return v === 0; })) return { win: true };
             // Owner's turn.
@@ -666,6 +752,7 @@
                 take = 1 + rand(Math.min(g.piles[from], 3));
             }
             g.piles[from] -= take;
+            g.last = [from, take];
             say('The numismatist slides ' + take + ' coin' + (take > 1 ? 's' : '') + ' off pile ' + (from + 1) + '.');
             if (g.piles.every(function (v) { return v === 0; })) return { lose: true };
             return {};
@@ -706,14 +793,22 @@
             return { h: h, n: n };
         },
         show: function (g) {
-            var rows = [];
+            var h = '<div class="cms-chomp" style="--n:' + g.n + '">';
             for (var r = g.n; r >= 1; r--) {
-                var line = r + '  ';
-                for (var c = 0; c < g.n; c++) line += (g.h[c] >= r ? (c === 0 && r === 1 ? '✕' : '■') : '·') + ' ';
-                rows.push(line.trimEnd());
+                h += '<span class="cms-axis">' + r + '</span>';
+                for (var c = 0; c < g.n; c++) {
+                    var name = COLS[c] + r;
+                    if (g.h[c] >= r) {
+                        h += '<button type="button" class="cms-sq' + (c === 0 && r === 1 ? ' cms-poison' : '') +
+                            '" data-c="' + c + '" data-r="' + r + '" data-cmd="bite ' + name + '" aria-label="bite ' + name + '">' +
+                            (c === 0 && r === 1 ? '✕' : '') + '</button>';
+                    } else h += '<span class="cms-sq ' + (g.prev && g.prev[c] >= r ? 'cms-gone' : 'cms-empty') + '"></span>';
+                }
             }
-            rows.push('   ' + COLS.slice(0, g.n).split('').join(' '));
-            pre(rows.join('\n'), 'cms-pre cms-board');
+            h += '<span></span>';
+            for (c = 0; c < g.n; c++) h += '<span class="cms-axis">' + COLS[c] + '</span>';
+            board(g, h + '</div>', (g.last ? 'The chocolatier bit ' + g.last + ' (faded). ' : '') +
+                'Your move: click a square to bite it, along with everything above it and to its right. Don\'t eat the ✕.');
         },
         move: function (g, c) {
             var m = c.match(/^(?:bite|eat|chomp|take|break|break off|i bite)?\s*(?:square\s*)?([a-f])\s*([1-6])$/);
@@ -726,6 +821,7 @@
                 return { lose: true };
             }
             g.h = chompBite(g.h, col, row);
+            g.prev = null; g.last = null;
             say('You bite ' + m[1] + row + '.');
             var mv = chompMoves(g.h);
             if (!mv.length) {
@@ -737,7 +833,9 @@
                 for (var i = 0; i < mv.length; i++) if (!chompWins(chompBite(g.h, mv[i][0], mv[i][1]))) { choice = mv[i]; break; }
             }
             if (!choice) choice = pick(mv);
+            g.prev = g.h;
             g.h = chompBite(g.h, choice[0], choice[1]);
+            g.last = COLS[choice[0]] + choice[1];
             say('The chocolatier bites ' + COLS[choice[0]] + choice[1] + '.');
             if (!chompMoves(g.h).length) {
                 say('Only the bitter square is left, and it\'s your turn.');
@@ -758,13 +856,34 @@
         make: function () {
             var k = 'roygbp', code = '';
             for (var i = 0; i < 4; i++) code += k[rand(6)];
-            return { code: code, tries: [] };
+            return { code: code, tries: [], cur: [] };
         },
         show: function (g) {
-            if (!g.tries.length) { say('No guesses yet. ' + MM_GUESSES + ' to go.'); return; }
-            pre(g.tries.map(function (t, i) {
-                return (i + 1) + '.  ' + t.g.toUpperCase().split('').join(' ') + '   ' + t.exact + ' right place, ' + t.near + ' wrong place';
-            }).join('\n'), 'cms-pre cms-board');
+            var peg = function (l, attrs) {
+                return l ? '<' + (attrs ? 'button type="button" ' + attrs : 'span') + ' class="cms-peg cms-peg-' + l + '" title="' + MM_COLORS[l] + '">' +
+                    l.toUpperCase() + '</' + (attrs ? 'button' : 'span') + '>' : '<span class="cms-peg cms-hole"></span>';
+            };
+            var h = '<div class="cms-mm"><div class="cms-mm-rows">';
+            for (var i = 0; i < MM_GUESSES; i++) {
+                var t = g.tries[i], now = i === g.tries.length && !g.over, k;
+                h += '<div class="cms-mm-row' + (now ? ' cms-mm-now' : '') + '"><span class="cms-axis">' + (i + 1) + '</span>';
+                for (k = 0; k < 4; k++) {
+                    if (t) h += peg(t.g[k]);
+                    else if (now) h += peg(g.cur[k], 'data-mm="del ' + k + '" aria-label="take back ' + MM_COLORS[g.cur[k]] + '"');
+                    else h += peg(null);
+                }
+                h += '<span class="cms-keys" aria-label="' + (t ? t.exact + ' right place, ' + t.near + ' wrong place' : '') + '">';
+                for (k = 0; k < 4; k++) h += '<i class="' + (!t ? '' : k < t.exact ? 'cms-k-exact' : k < t.exact + t.near ? 'cms-k-near' : '') + '"></i>';
+                h += '</span></div>';
+            }
+            h += '</div><div class="cms-mm-pick">';
+            'roygbp'.split('').forEach(function (l) { h += peg(l, 'data-mm="add ' + l + '" aria-label="' + MM_COLORS[l] + '"'); });
+            h += '<button type="button" data-mm="clear">Clear</button>';
+            h += g.cur.length === 4
+                ? '<button type="button" class="cms-mm-go" data-cmd="guess ' + g.cur.map(function (l) { return MM_COLORS[l]; }).join(' ') + '">Guess</button>'
+                : '<button type="button" class="cms-mm-go" disabled>Guess</button>';
+            board(g, h + '</div></div>', 'Click four colors, then Guess. Click a peg in your row to take it back. ' +
+                'Solid dot: right color, right place. Ring: right color, wrong place.');
         },
         move: function (g, c) {
             var s = c.replace(/^(guess|try|i guess|is it)\s*/, ''), letters = '';
@@ -782,6 +901,7 @@
             }
             for (var col in a) near += Math.min(a[col], b[col] || 0);
             g.tries.push({ g: letters, exact: exact, near: near });
+            g.cur = [];
             say(letters.split('').map(function (l) { return MM_COLORS[l]; }).join(', ') + ': ' +
                 exact + ' in the right place, ' + near + ' the right color in the wrong place.');
             if (exact === 4) return { win: true };
@@ -814,6 +934,7 @@
                 var nx = p[0] + d[0], ny = p[1] + d[1];
                 if (Math.abs(nx) > 2 || Math.abs(ny) > 2) { say(W.marketEdge); return; }
                 st.pos = [nx, ny];
+                step();
                 marketDescribe();
                 return;
             }
@@ -847,6 +968,7 @@
             if (/^(leave|exit|go out|out|walk out|quit|give up|forfeit)$/.test(c) || dirOf(c)) {
                 say('You step back out into the sunshine. Behind you, ' + st.shop.owner + ' resets the game for the next customer.');
                 st.shop = null; st.game = null;
+                showPanel(false);
                 return;
             }
             if (/^(l|look|board|show|status|look at board)$/.test(c)) { game.show(st.game); return; }
@@ -854,6 +976,8 @@
             if (/^(i|inv|inventory)$/.test(c)) { inventory(); return; }
             var r = game.move(st.game, c);
             if (r.bad) { say(r.bad); return; }
+            step();
+            if (r.win || r.lose) { st.game.over = true; game.show(st.game); }
             if (r.win) {
                 say(game.win);
                 addItem('dance shoes');
@@ -1030,6 +1154,7 @@
                     return;
                 }
                 st.pos = [nx, ny];
+                step();
                 hotelDescribe();
                 if (nx === 2 && ny === 0 && st.phase === 'outside') this.manager();
                 return;
@@ -1161,11 +1286,11 @@
     /* ===================================================================== */
 
     var DANCES = {
-        waltz: { name: 'Waltz', pattern: ['Q', 'Q', 'Q'], reps: 12,
+        waltz: { name: 'Waltz', pattern: ['Q', 'Q', 'Q'], reps: 12, couples: 'PPPNNNSB',
                  intro: 'The band starts a waltz. One, two, three; one, two, three. Couples rise and fall and travel around the room, counterclockwise, like a slow river.' },
-        rumba: { name: 'Rumba', pattern: ['S', '-', 'Q', 'Q'], reps: 9,
+        rumba: { name: 'Rumba', pattern: ['S', '-', 'Q', 'Q'], reps: 9, couples: 'PPPNNNSB',
                  intro: 'The band starts a rumba: slow, quick, quick. Couples settle into their own small spots on the floor and stay there, swaying.' },
-        mambo: { name: 'Mambo', pattern: ['Q', 'Q', 'S', '-'], reps: 9,
+        mambo: { name: 'Mambo', pattern: ['Q', 'Q', 'S', '-'], reps: 9, couples: 'PPPNNNSB',
                  intro: 'The band starts a mambo: quick, quick, slow. Couples pick a spot on the floor and rock back and forth in it, sharp and bright.' }
     };
 
@@ -1192,6 +1317,7 @@
                 else if (/\bfollow/.test(c)) st.role = 'follow';
                 else { say('Lead or follow? (Type `lead` or `follow`.)'); return; }
                 st.phase = 'floor';
+                st.wait = 2;
                 say(st.role === 'lead' ? 'Lead it is. You\'ll steer.' : 'Follow it is. You\'ll listen to the lead.');
                 say('You find a spot by a pillar at the edge of the floor. You\'re still in your street shoes. Your dance shoes are in your bag.');
                 return;
@@ -1205,14 +1331,13 @@
             if (/^(wear|put on|change into|change|switch)\b.*\bshoes?\b/.test(c) || /^put\b.*\bshoes?\b.*\bon$/.test(c)) {
                 if (st.shoes) { say('You\'re already wearing them.'); return; }
                 st.shoes = true;
-                st.wait = 2;
                 say('You sit on a chair, swap your street shoes for your dance shoes, and stand up. Suede soles on a wooden floor: you feel lighter already.');
                 this.tick();
                 return;
             }
             if ((m = c.match(/^(?:ask|invite)\s+(.*?)\s*(?:to|for)\s+(?:a\s+)?dance$/)) || /^(dance with|ask .*dance)/.test(c)) {
                 if (!st.notice) {
-                    say(st.shoes ? 'You look around, but nobody is looking your way just now.' : 'You look around, but nobody notices someone in street shoes.');
+                    say('You look around, but nobody is looking your way just now.');
                     this.tick();
                     return;
                 }
@@ -1221,9 +1346,10 @@
                     verbS(p.p, 'smile') + '. "I\'d love to."');
                 if (st.role === 'follow') say(p.name + ' will lead. You\'ll see each step coming as a cue; follow it, or back-lead if you must.');
                 else say('You\'ll lead. ' + p.name + ' will follow wherever you go.');
+                if (!st.shoes) say('You\'re still in your street shoes. The floor is polished, and their soles feel slippery on it.');
                 var kind = pick(['waltz', 'rumba', 'mambo']);
                 say(DANCES[kind].intro);
-                pause(function () { startDance(kind, st.role, p); }, '(Press Enter to start dancing.)');
+                pause(function () { startDance(kind, st.role, p, st.shoes); }, '(Press Enter to start dancing.)');
                 return;
             }
             if (/^(z|wait)$/.test(c)) { say('You wait by the pillar and watch the floor.'); this.tick(); return; }
@@ -1246,10 +1372,6 @@
                 }
                 return;
             }
-            if (!st.shoes) {
-                say(pick(W.passersby));
-                return;
-            }
             if (st.wait > 0) { st.wait--; if (st.wait > 0) { say(pick(W.passersby)); return; } }
             var choices = W.partners.filter(function (p) { return p.name !== st.last; });
             var p = pick(choices);
@@ -1259,224 +1381,239 @@
     };
 
     /* --- The dance ------------------------------------------------------- */
+    // The floor is NashHack's: a ring of floor around a roped-off centre, and
+    // every couple takes two tiles, the leader and the follower in front.
+    // Each key press is one beat. Other couples only move on step beats.
 
     var D = null;
 
-    function ringOf(x, y) { return Math.min(x, FW - 1 - x, y, FH - 1 - y); }
-    // Counterclockwise on screen: left along the top, down the left side,
-    // right along the bottom, up the right side.
-    function ringNext(x, y) {
-        var r = ringOf(x, y);
-        if (y === r && x > r) return [x - 1, y];
-        if (x === r && y < FH - 1 - r) return [x, y + 1];
-        if (y === FH - 1 - r && x < FW - 1 - r) return [x + 1, y];
-        return [x, y - 1];
-    }
-    function ringTiles(r) {
-        var t = [[FW - 1 - r, r]], c = ringNext(FW - 1 - r, r);
-        while (!(c[0] === FW - 1 - r && c[1] === r)) { t.push(c); c = ringNext(c[0], c[1]); }
-        return t;
-    }
-    function inFloor(x, y) { return x >= 0 && x < FW && y >= 0 && y < FH; }
+    // Waltz: couples travel counterclockwise (the line of dance). Rumba and
+    // mambo: couples rock back and forth on their own spot.
+    var COUPLES = {
+        P: { name: 'pros', waltz: 'one tile a beat along the line of dance; step aside when blocked, but run into you if you stand still',
+             spot: 'rock back and forth on their spot; wait if you are in the way' },
+        N: { name: 'newcomers', waltz: 'sometimes stop, sometimes drift sideways without looking, even into you',
+             spot: 'rock back and forth, and sometimes drift sideways without looking, even into you' },
+        S: { name: 'showboats', waltz: 'two tiles in one beat, then pose for a beat',
+             spot: 'rock back and forth every other beat, posing in between' },
+        B: { name: 'bulldozers', waltz: 'one tile a beat; never step aside, and barge into you if you are in the way',
+             spot: 'rock back and forth, and barge into you if you are in the way' }
+    };
 
-    function osc(hx, hy) {
-        var axes = shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]]);
-        for (var i = 0; i < 4; i++) {
-            if (inFloor(hx + axes[i][0], hy + axes[i][1])) return { kind: 'osc', x: hx, y: hy, hx: hx, hy: hy, ax: axes[i][0], ay: axes[i][1], ph: 0 };
+    function lod(x, y) {
+        if (y < RY0) return x < RX0 ? [0, 1] : [-1, 0];
+        if (y > RY1) return x > RX1 ? [0, -1] : [1, 0];
+        if (x < RX0) return [0, 1];
+        return [0, -1];
+    }
+    function isWall(x, y) { return x <= 0 || y <= 0 || x >= HW - 1 || y >= HH - 1; }
+    function isRope(x, y) { return x >= RX0 && x <= RX1 && y >= RY0 && y <= RY1; }
+    function coupleTiles(c) { return [[c.x, c.y], [c.x + c.d[0], c.y + c.d[1]]]; }
+    function sameDir(a, b) { return a[0] === b[0] && a[1] === b[1]; }
+
+    // What occupies (x, y), ignoring couple `self`: 'wall', 'rope', a couple, or null.
+    function occupant(x, y, self) {
+        if (isWall(x, y)) return 'wall';
+        if (isRope(x, y)) return 'rope';
+        var all = [D.me].concat(D.couples);
+        for (var i = 0; i < all.length; i++) {
+            if (all[i] === self) continue;
+            var t = coupleTiles(all[i]);
+            if ((t[0][0] === x && t[0][1] === y) || (t[1][0] === x && t[1][1] === y)) return all[i];
         }
         return null;
     }
+    // Couple c moved to (x, y) facing d: what would it hit?
+    function blockAt(c, x, y, d) {
+        return occupant(x, y, c) || occupant(x + d[0], y + d[1], c);
+    }
+    function whatName(o) {
+        if (o === 'wall') return 'the wall';
+        if (o === 'rope') return 'the rope';
+        return 'a couple of ' + COUPLES[o.t].name;
+    }
 
-    function startDance(kind, role, partner) {
+    var ACTS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    function actOf(d) {
+        if (!d) return 'place';
+        for (var k in ACTS) if (sameDir(ACTS[k], d)) return k;
+        return 'place';
+    }
+
+    function startDance(kind, role, partner, shoes) {
         var dn = DANCES[kind], beats = [];
         for (var r = 0; r < dn.reps; r++) beats = beats.concat(dn.pattern);
         D = { kind: kind, name: dn.name, role: role, partner: partner, beats: beats, len: dn.pattern.length,
-              i: 0, lives: DANCE_LIVES, me: { x: 6, y: FH - 2 }, npcs: [], cue: null, msg: '', over: false };
+              i: 0, lives: DANCE_LIVES, couples: [], cue: null, msg: '', over: false,
+              travel: kind === 'waltz', shoes: shoes };
+        D.me = { x: CX + 4, y: 2, d: [-1, 0] };
+        D.me.hx = D.me.x; D.me.hy = D.me.y;
 
-        var taken = {};
-        function claim(x, y) { taken[key(x, y)] = true; }
-        function free(x, y, pad) {
-            for (var dx = -pad; dx <= pad; dx++) for (var dy = -pad; dy <= pad; dy++) if (taken[key(x + dx, y + dy)]) return false;
-            return true;
-        }
-        if (kind === 'waltz') {
-            // Couples travel the outer three rings in lockstep. You start on ring 1,
-            // with a gap of four tiles in front of and behind you.
-            [[0, 5], [1, 4], [2, 3]].forEach(function (rc) {
-                var tiles = ringTiles(rc[0]), n = tiles.length, start = 0, sp = Math.floor(n / rc[1]);
-                if (rc[0] === 1) {
-                    for (var t = 0; t < n; t++) if (tiles[t][0] === D.me.x && tiles[t][1] === D.me.y) start = t;
-                    start += 4;   // tiles are in travel order: the first couple is four tiles ahead of you
-                } else start = rand(n);
-                for (var k = 0; k < rc[1]; k++) {
-                    var p = tiles[(start + k * sp) % n];
-                    D.npcs.push({ kind: 'ring', x: p[0], y: p[1] });
-                }
-            });
-            // Two couples who don't travel, in the middle.
-            [[4, 4], [8, 4]].forEach(function (h) { var o = osc(h[0], h[1]); o.ax = h[0] === 4 ? 0 : 1; o.ay = h[0] === 4 ? 1 : 0; D.npcs.push(o); });
-        } else {
-            D.me = { x: 6, y: 4 };
-            claim(6, 4);
-            var tries = 0;
-            while (D.npcs.length < 9 && tries++ < 500) {
-                var hx = rand(FW), hy = rand(FH);
-                if (!free(hx, hy, 2)) continue;
-                var o = osc(hx, hy);
-                if (!o || !free(hx + o.ax, hy + o.ay, 1)) continue;
-                claim(hx, hy); claim(hx + o.ax, hy + o.ay);
-                o.ph = rand(2); o.x = hx + o.ph * o.ax; o.y = hy + o.ph * o.ay;
-                D.npcs.push(o);
+        var track = [];
+        for (var y = 1; y < HH - 1; y++) for (var x = 1; x < HW - 1; x++) if (!isRope(x, y)) track.push([x, y]);
+        dn.couples.split('').forEach(function (t) {
+            for (var tries = 0; tries < 500; tries++) {
+                var p = track[rand(track.length)], d = D.travel ? lod(p[0], p[1]) : pick([[1, 0], [-1, 0], [0, 1], [0, -1]]);
+                var c = { t: t, x: p[0], y: p[1], d: d, hx: p[0], hy: p[1], ph: 0, phase: rand(2) };
+                if (Math.abs(p[0] - D.me.x) + Math.abs(p[1] - D.me.y) < 5) continue;
+                if (blockAt(c, c.x, c.y, d)) continue;
+                // A spot dancer needs room to rock one tile forward.
+                if (!D.travel && blockAt(c, c.x + d[0], c.y + d[1], d)) continue;
+                D.couples.push(c);
+                break;
             }
-        }
-        chooseDrifters();
-        planBeat();
+        });
         makeCue();
         G.mode = 'dance';
         G.card = null;
-        root.classList.add('cms-dancing');
         form.hidden = true;
+        root.querySelector('.cms-screen').hidden = true;
         hud.hidden = false;
         pad.hidden = false;
-        showScreen('canvas');
         renderDance();
         root.focus({ preventScroll: true });
     }
 
-    function holdNpc(n) { n.nx = n.x; n.ny = n.y; n.nph = n.ph; n.nhx = n.hx; n.nhy = n.hy; }
-
-    function chooseDrifters() {
-        var oscs = D.npcs.filter(function (n) { return n.kind === 'osc'; });
-        oscs.forEach(function (n) { n.drift = null; });
-        var count = D.kind === 'waltz' ? 1 : 2;
-        shuffle(oscs).slice(0, count).forEach(function (n) {
-            var dirs = shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]]);
-            for (var i = 0; i < 4; i++) {
-                var hx = n.hx + dirs[i][0], hy = n.hy + dirs[i][1];
-                if (inFloor(hx, hy) && inFloor(hx + n.ax, hy + n.ay)) { n.drift = dirs[i]; break; }
-            }
-        });
+    // Can your couple step in direction d right now without hitting anything?
+    function freeStep(d) {
+        var me = D.me;
+        if (d[0] === -me.d[0] && d[1] === -me.d[1]) return true;   // a reverse spins in place
+        return !blockAt(me, me.x + d[0], me.y + d[1], d);
     }
 
-    // Where every other couple intends to go this beat.
-    function planBeat() {
-        var b = D.beats[D.i], phraseStart = D.i % D.len === 0;
-        D.npcs.forEach(function (n) {
-            holdNpc(n);
-            if (b === '-') return;
-            if (n.kind === 'ring') { var t = ringNext(n.x, n.y); n.nx = t[0]; n.ny = t[1]; return; }
-            if (phraseStart && n.drift) {
-                // A drift moves the couple's spot by one tile and skips the sway.
-                n.nhx = n.hx + n.drift[0]; n.nhy = n.hy + n.drift[1];
-                n.nx = n.nhx + n.ph * n.ax; n.ny = n.nhy + n.ph * n.ay;
-                return;
-            }
-            n.nph = n.ph ^ 1;
-            n.nx = n.hx + n.nph * n.ax; n.ny = n.hy + n.nph * n.ay;
-        });
-        resolveNpcs(null);
-    }
-
-    // Couples never walk into each other: a couple whose way is blocked waits.
-    function resolveNpcs(fixed) {
-        var changed = true, ns = D.npcs;
-        while (changed) {
-            changed = false;
-            for (var i = 0; i < ns.length; i++) {
-                var n = ns[i];
-                if (n.nx === n.x && n.ny === n.y) continue;
-                var bad = fixed && n.nx === fixed.x && n.ny === fixed.y;
-                for (var j = 0; j < ns.length && !bad; j++) {
-                    if (j === i) continue;
-                    var o = ns[j];
-                    if (o.nx === n.nx && o.ny === n.ny) bad = true;
-                    else if (o.x === n.nx && o.y === n.ny && o.nx === n.x && o.ny === n.y) bad = true;
-                }
-                if (bad) { holdNpc(n); changed = true; }
-            }
-        }
-    }
-
-    function blockedFor(tx, ty) {
-        // Would stepping to (tx, ty) hit a wall or another couple?
-        if (!inFloor(tx, ty)) return 'wall';
-        for (var i = 0; i < D.npcs.length; i++) {
-            var n = D.npcs[i];
-            if (n.nx === tx && n.ny === ty) return 'couple';
-            if (n.x === tx && n.y === ty && n.nx === D.me.x && n.ny === D.me.y) return 'couple';
-        }
-        return null;
-    }
-
-    var ACTS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0], place: [0, 0] };
-
+    // Follow: what your partner leads this beat.
     function makeCue() {
         D.cue = null;
         if (D.role !== 'follow') return;
         if (D.beats[D.i] === '-') { D.cue = 'wait'; return; }
-        var names = ['place', 'up', 'down', 'left', 'right'];
-        var safe = names.filter(function (a) {
-            var d = ACTS[a], tx = D.me.x + d[0], ty = D.me.y + d[1];
-            if (a === 'place') return !D.npcs.some(function (n) { return n.nx === tx && n.ny === ty; });
-            return !blockedFor(tx, ty);
-        });
-        var want = 'place';
-        if (D.kind === 'waltz' && ringOf(D.me.x, D.me.y) <= 2) {
-            var t = ringNext(D.me.x, D.me.y), dx = t[0] - D.me.x, dy = t[1] - D.me.y;
-            names.forEach(function (a) { if (ACTS[a][0] === dx && ACTS[a][1] === dy) want = a; });
-        } else if (Math.random() < 0.5) want = pick(names);
-        if (Math.random() < BLIND_LEAD) D.cue = pick(names);                  // leads without looking
-        else D.cue = safe.indexOf(want) >= 0 ? want : safe.length ? pick(safe) : want;
+        var me = D.me, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        if (Math.random() < BLIND_LEAD) {
+            // Leads without looking: straight on, or anywhere on a spot dance.
+            D.cue = actOf(D.travel ? me.d : pick(dirs.concat([null])));
+            return;
+        }
+        if (D.travel) {
+            var l = lod(me.x, me.y), l2 = lod(me.x + 2 * me.d[0], me.y + 2 * me.d[1]);
+            var cands = [l2, l, me.d, [me.d[1], -me.d[0]], [-me.d[1], me.d[0]]].filter(function (d) {
+                return (d[0] * l[0] + d[1] * l[1] >= 0 || d[0] * l2[0] + d[1] * l2[1] > 0) &&
+                       !(d[0] === -me.d[0] && d[1] === -me.d[1]);
+            });
+            for (var i = 0; i < cands.length; i++) if (freeStep(cands[i])) { D.cue = actOf(cands[i]); return; }
+            D.cue = 'place';
+            return;
+        }
+        // Spot dance: drift back toward your spot, otherwise rock or stay.
+        var hx = Math.sign(me.hx - me.x), hy = Math.sign(me.hy - me.y);
+        if ((hx || hy) && Math.abs(me.hx - me.x) + Math.abs(me.hy - me.y) > 1) {
+            var home = hx ? [hx, 0] : [0, hy];
+            if (freeStep(home)) { D.cue = actOf(home); return; }
+        }
+        if (Math.random() < 0.5) { D.cue = 'place'; return; }
+        var free = dirs.filter(freeStep);
+        D.cue = free.length ? actOf(pick(free)) : 'place';
     }
 
     function danceAct(a) {
         if (!D || D.over) return;
-        var b = D.beats[D.i], stepBeat = b !== '-', loss = 0, notes = [];
-        var me = D.me, tx = me.x, ty = me.y;
+        var b = D.beats[D.i], stepBeat = b !== '-', loss = 0, notes = [], me = D.me;
+        var hit = function (n, msg) { loss += n; notes.push(msg); };
+        var was = [me.x, me.y, me.d[0], me.d[1]].join();
 
-        if (stepBeat && a === 'wait') { loss += 1; notes.push('Wrong beat: that was a step, and you held still. Your partner stumbles.'); }
-        else if (!stepBeat && a !== 'wait') { loss += 1; notes.push('Wrong beat: that was the second half of a slow, and you stepped. Your partner stumbles.'); }
+        if (stepBeat && a === 'wait') hit(1, 'Wrong beat: that was a step, and you held still. Your partner stumbles.');
+        else if (!stepBeat && a !== 'wait') hit(1, 'Wrong beat: that was the second half of a slow, and you stepped. Your partner stumbles.');
         else if (stepBeat) {
-            if (D.role === 'follow' && D.cue && a !== D.cue) { loss += BACKLEAD_COST; notes.push('You back-lead.'); }
-            tx += ACTS[a][0]; ty += ACTS[a][1];
+            if (D.role === 'follow' && D.cue && a !== D.cue) hit(BACKLEAD_COST, 'You back-lead.');
+            if (a !== 'place') {
+                var d = ACTS[a];
+                if (d[0] === -me.d[0] && d[1] === -me.d[1]) {
+                    // Reverse: the couple spins in place, swapping tiles.
+                    me.x += me.d[0]; me.y += me.d[1];
+                    me.d = d;
+                } else {
+                    var nx = me.x + d[0], ny = me.y + d[1];
+                    var hitF = occupant(nx + d[0], ny + d[1], me), hitL = occupant(nx, ny, me);
+                    var leadIsYou = D.role === 'lead';
+                    if (hitF) hit(1, (leadIsYou ? 'Your partner backs into ' : 'You back into ') + whatName(hitF) + '!');
+                    else if (hitL) hit(1, (leadIsYou ? 'You bump into ' : 'Your partner bumps into ') + whatName(hitL) + '.');
+                    else { me.x = nx; me.y = ny; me.d = d; }
+                }
+            }
         }
 
-        if (tx !== me.x || ty !== me.y) {
-            var hit = blockedFor(tx, ty);
-            if (hit) {
-                loss += 1;
-                notes.push(hit === 'wall' ? 'You bump into the wall.' : 'You bump into another couple.');
-            } else { me.x = tx; me.y = ty; }
-        }
-        var bumped = false;
-        D.npcs.forEach(function (n) {
-            if (n.nx === me.x && n.ny === me.y && !(n.x === me.x && n.y === me.y)) { holdNpc(n); bumped = true; }
-        });
-        if (bumped) {
-            resolveNpcs(me);
-            loss += 1;
-            notes.push('A couple bumps into you.');
-        }
-        D.npcs.forEach(function (n) { n.x = n.nx; n.y = n.ny; n.ph = n.nph; n.hx = n.nhx; n.hy = n.nhy; });
+        // Standing still in a waltz: the couples behind you run into you.
+        D.still = [me.x, me.y, me.d[0], me.d[1]].join() === was;
+        if (!D.shoes && Math.random() < TRIP_CHANCE) hit(1, 'Your street shoes slip on the polished floor, and you trip!');
+
+        // The other couples move on step beats only.
+        if (stepBeat) D.couples.forEach(function (c) { if (D.travel) travelCouple(c, hit); else spotCouple(c, hit); });
 
         loss = Math.min(1, loss);   // at most one life per beat
         D.lives = Math.max(0, D.lives - loss);
         D.msg = notes.join(' ') + (loss ? ' (−' + (loss === 1 ? '1 life' : '½ life') + ')' : '');
         D.i++;
+        step();
 
         if (D.lives <= 0) { endDance(false); return; }
         if (D.i >= D.beats.length) { endDance(true); return; }
-        if (D.i % D.len === 0) chooseDrifters();
-        planBeat();
         makeCue();
         renderDance();
+    }
+
+    // Waltz: NashHack's couples, one beat at a time.
+    function travelCouple(c, hit) {
+        var steps = 1;
+        if (c.t === 'N') {
+            var r = Math.random();
+            if (r < 0.25) return;
+            if (r < 0.45) { driftCouple(c, hit); return; }
+        }
+        if (c.t === 'S') { c.phase = (c.phase + 1) % 2; if (c.phase === 0) return; steps = 2; }
+        for (var s = 0; s < steps; s++) {
+            var d = lod(c.x, c.y), nx = c.x + d[0], ny = c.y + d[1];
+            var o = blockAt(c, nx, ny, d);
+            if (!o) { c.x = nx; c.y = ny; c.d = d; continue; }
+            if (c.t === 'B' && o === D.me) { hit(1, 'A couple of bulldozers barges into you!'); break; }
+            if (o === D.me && D.still) { hit(1, 'You stood still in the line of dance, and a couple of ' + COUPLES[c.t].name + ' runs into you from behind!'); break; }
+            if (c.t === 'P' || c.t === 'S') sidestep(c);
+            break;
+        }
+    }
+
+    // Rumba and mambo: rock one tile forward, then back, on the same spot.
+    function spotCouple(c, hit) {
+        if (c.t === 'S') { c.phase = (c.phase + 1) % 2; if (c.phase === 0) return; }
+        if (c.t === 'N' && Math.random() < 0.2) {
+            if (driftCouple(c, hit)) { c.hx = c.x - c.ph * c.d[0]; c.hy = c.y - c.ph * c.d[1]; }
+            return;
+        }
+        var ph = c.ph ^ 1, x = c.hx + ph * c.d[0], y = c.hy + ph * c.d[1];
+        var o = blockAt(c, x, y, c.d);
+        if (!o) { c.x = x; c.y = y; c.ph = ph; return; }
+        if (c.t === 'B' && o === D.me) hit(1, 'A couple of bulldozers barges into you!');
+    }
+
+    // A newcomer's drift doesn't look where it goes: it can bump your couple.
+    function driftCouple(c, hit) {
+        var p = Math.random() < 0.5 ? [c.d[1], -c.d[0]] : [-c.d[1], c.d[0]];
+        var o = blockAt(c, c.x + p[0], c.y + p[1], c.d);
+        if (o === D.me) { hit(1, 'A couple of newcomers drifts into you!'); return false; }
+        if (!o) { c.x += p[0]; c.y += p[1]; return true; }
+        return false;
+    }
+
+    function sidestep(c) {
+        var p = [[c.d[1], -c.d[0]], [-c.d[1], c.d[0]]];
+        if (Math.random() < 0.5) p.reverse();
+        for (var i = 0; i < 2; i++) {
+            if (!blockAt(c, c.x + p[i][0], c.y + p[i][1], c.d)) { c.x += p[i][0]; c.y += p[i][1]; return; }
+        }
     }
 
     function endDance(won) {
         D.over = true;
         G.mode = 'text';
-        root.classList.remove('cms-dancing');
         hud.hidden = true; pad.hidden = true; form.hidden = false;
+        root.querySelector('.cms-screen').hidden = false;
         showScreen('out');
         var p = D.partner;
         if (won) {
@@ -1492,13 +1629,35 @@
         input.focus({ preventScroll: true });
     }
 
-    /* --- Dance rendering ------------------------------------------------- */
+    /* --- Dance rendering: NashHack's floor ------------------------------- */
 
-    var CUE_TEXT = { place: 'step in place', up: '↑ step up', down: '↓ step down', left: '← step left', right: '→ step right', wait: 'wait' };
+    var CUE_TEXT = { place: 'step in place', up: '↑', down: '↓', left: '←', right: '→', wait: 'wait' };
+
+    function danceCell(x, y) {
+        var me = D.me, t = coupleTiles(me);
+        if (x === t[0][0] && y === t[0][1]) return '<span class="nh-lead' + (D.role === 'lead' ? ' nh-you' : '') + '">@</span>';
+        if (x === t[1][0] && y === t[1][1]) return '<span class="nh-follow' + (D.role === 'follow' ? ' nh-you' : '') + '">@</span>';
+        for (var i = 0; i < D.couples.length; i++) {
+            var c = D.couples[i], ct = coupleTiles(c);
+            if (x === ct[0][0] && y === ct[0][1]) return '<span class="nh-c nh-c-' + c.t + '">' + c.t + '</span>';
+            if (x === ct[1][0] && y === ct[1][1]) return '<span class="nh-c nh-c-' + c.t + '">' + c.t.toLowerCase() + '</span>';
+        }
+        if (isWall(x, y)) return '<span class="nh-w">#</span>';
+        if (isRope(x, y)) {
+            var ch = ' ';
+            if ((x === RX0 || x === RX1) && (y === RY0 || y === RY1)) ch = '+';
+            else if (!D.travel) ch = y === RY0 || y === RY1 ? '-' : x === RX0 || x === RX1 ? '|' : ' ';
+            else if (y === RY0) ch = '&lt;';
+            else if (y === RY1) ch = '&gt;';
+            else if (x === RX0) ch = 'v';
+            else if (x === RX1) ch = '^';
+            return '<span class="nh-rope">' + ch + '</span>';
+        }
+        return '<span class="nh-f">.</span>';
+    }
 
     function renderDance() {
-        drawFloor();
-        var i = D.i, start = i - (i % D.len), beats = [];
+        var i = D.i, start = i - (i % D.len), beats = [], rows = [], x, y;
         for (var k = start; k < Math.min(D.beats.length, start + D.len * 3); k++) {
             beats.push('<span class="' + (k === i ? 'cms-now' : k < i ? 'cms-done' : '') + '">' + D.beats[k] + '</span>');
         }
@@ -1506,7 +1665,9 @@
         for (var h = 1; h <= DANCE_LIVES; h++) {
             hearts += '<span class="cms-heart' + (D.lives >= h ? '' : D.lives >= h - 0.5 ? ' cms-half' : ' cms-empty') + '">♥</span>';
         }
+        for (y = 0; y < HH; y++) { var row = ''; for (x = 0; x < HW; x++) row += danceCell(x, y); rows.push(row); }
         var b = D.beats[i], what = b === '-' ? 'hold the slow: wait' : b === 'S' ? 'slow: step' : 'quick: step';
+        var kinds = Object.keys(COUPLES).filter(function (t) { return DANCES[D.kind].couples.indexOf(t) >= 0; });
         hud.innerHTML =
             '<div class="cms-hud-row"><span><b>' + D.name + '</b> with ' + esc(D.partner.name) + '</span>' +
             '<span>Beat <b>' + (i + 1) + '</b> / ' + D.beats.length + '</span>' +
@@ -1515,64 +1676,11 @@
             '<div class="cms-cue">' + (D.role === 'follow'
                 ? 'Your partner leads: <b>' + CUE_TEXT[D.cue] + '</b>'
                 : 'This beat: <b>' + what + '</b>. You lead.') + '</div>' +
+            '<pre class="nh-map cms-map" aria-label="Dance floor">' + rows.join('\n') + '</pre>' +
+            '<div class="cms-legend"><span class="nh-lead">@</span> leader · <span class="nh-follow">@</span> follower (in front) · underlined is you · ' +
+            (D.travel ? 'arrows on the rope show the line of dance · ' : '') +
+            kinds.map(function (t) { return '<span class="nh-c nh-c-' + t + '">' + t + t.toLowerCase() + '</span> ' + COUPLES[t].name; }).join(' · ') + '</div>' +
             '<div class="cms-msg" aria-live="polite">' + (D.msg ? esc(D.msg) : '&nbsp;') + '</div>';
-    }
-
-    function drawFloor() {
-        var s = sizeCanvas(), ctx = s.ctx, w = s.w, h = s.h;
-        var t = Math.floor(Math.min((w - 8) / FW, (h - 8) / FH)), ox = Math.floor((w - t * FW) / 2), oy = Math.floor((h - t * FH) / 2);
-        var x, y;
-        for (x = 0; x < FW; x++) for (y = 0; y < FH; y++) {
-            ctx.fillStyle = (x + y) % 2 ? 'rgba(214,170,120,0.10)' : 'rgba(214,170,120,0.06)';
-            ctx.fillRect(ox + x * t, oy + y * t, t, t);
-        }
-        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(ox - 1, oy - 1, t * FW + 2, t * FH + 2);
-
-        function center(px, py) { return [ox + px * t + t / 2, oy + py * t + t / 2]; }
-        function couple(px, py, c1, c2, mark) {
-            var c = center(px, py), r = t * 0.19;
-            [[-0.18, c1], [0.18, c2]].forEach(function (d, k) {
-                ctx.beginPath();
-                ctx.arc(c[0] + d[0] * t, c[1], r, 0, Math.PI * 2);
-                ctx.fillStyle = d[1];
-                ctx.fill();
-                if (mark === k) { ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke(); }
-            });
-        }
-
-        // Where couples are about to step: dashed outlines.
-        ctx.setLineDash([3, 3]);
-        ctx.lineWidth = 1.5;
-        D.npcs.forEach(function (n) {
-            if (n.nx === n.x && n.ny === n.y) return;
-            var c = center(n.nx, n.ny);
-            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-            ctx.beginPath(); ctx.arc(c[0], c[1], t * 0.36, 0, Math.PI * 2); ctx.stroke();
-        });
-        ctx.setLineDash([]);
-
-        D.npcs.forEach(function (n) {
-            couple(n.x, n.y, '#8a93a8', '#b5a3ad', -1);
-            if (n.drift) {
-                // A couple about to drift: a small amber arrow.
-                var c = center(n.x, n.y), dx = n.drift[0], dy = n.drift[1], L = t * 0.42;
-                ctx.strokeStyle = '#ffd86b'; ctx.fillStyle = '#ffd86b'; ctx.lineWidth = 2;
-                ctx.beginPath(); ctx.moveTo(c[0] + dx * t * 0.25, c[1] + dy * t * 0.25); ctx.lineTo(c[0] + dx * L, c[1] + dy * L); ctx.stroke();
-                ctx.beginPath();
-                ctx.arc(c[0] + dx * L, c[1] + dy * L, 2.5, 0, Math.PI * 2); ctx.fill();
-            }
-        });
-        // You: the leader is blue, the follower pink; your dancer is outlined.
-        couple(D.me.x, D.me.y, '#8ea0ff', '#f2a7c3', D.role === 'lead' ? 0 : 1);
-
-        // Follow: the cue as an arrow from your couple.
-        if (D.role === 'follow' && D.cue && D.cue !== 'wait' && D.cue !== 'place') {
-            var d = ACTS[D.cue], c = center(D.me.x, D.me.y);
-            ctx.strokeStyle = '#8ea0ff'; ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.moveTo(c[0] + d[0] * t * 0.35, c[1] + d[1] * t * 0.35); ctx.lineTo(c[0] + d[0] * t * 0.75, c[1] + d[1] * t * 0.75); ctx.stroke();
-        }
     }
 
     root.addEventListener('keydown', function (e) {
@@ -1602,5 +1710,6 @@
     /* --- Boot ------------------------------------------------------------ */
 
     var saved = store.load(), first = saved && saved.stage >= 0 && saved.stage <= 5 ? saved.stage : 0;
+    G.steps = saved && saved.steps > 0 ? saved.steps : 0;
     enterStage(first);
 })();
