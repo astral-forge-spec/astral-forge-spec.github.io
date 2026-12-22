@@ -7,7 +7,8 @@
    Stage 4  The Ballroom        find a partner, then a turn-based dance
    Stage 5  A Break             back at the machine; a tower defense game
                                 (cms-td.js) that can't be won fairly
-   Stage 6  Under construction
+   Stage 6  The Journal         home; finish the day's journal from memory
+   Stage 7  Under construction
 
    Text and places live in /assets/js/cms-world.js. The how-to-play page is
    /countably-many-steps/; keep its rules in sync with the tuning below.
@@ -34,7 +35,7 @@
     var BACKLEAD_COST = 0.5;
     var TRIP_CHANCE = 1 / 12;      // dancing in street shoes: chance to trip on each beat
     var BLIND_LEAD = 0.12;         // follow: chance your leader leads without looking
-    var END_STAGE = 6;             // "Under construction" for now
+    var END_STAGE = 7;             // "Under construction" for now
     var TD_HINTS = [3, 5, 8];      // stage 5: losses before each of OTTO's hints
     // Dance floor (NashHack's): walls round the edge, a roped-off centre.
     var HW = 27, HH = 11, RX0 = 5, RX1 = 21, RY0 = 4, RY1 = 6, CX = 13;
@@ -116,6 +117,31 @@
         scrollOut();
     }
     function clearOut() { outEl.innerHTML = ''; }
+
+    // Typewriter: text appears in el one letter at a time. Enter skips ahead.
+    var typing = null;
+    function typewrite(el, text, done) {
+        var i = 0, tid;
+        G.mode = 'typing';
+        setPrompt('', 'Press Enter to skip ahead', 'Skip');
+        typing = {
+            finish: function () {
+                clearInterval(tid);
+                el.textContent += text.slice(i);
+                i = text.length;
+                typing = null;
+                scrollOut();
+                G.mode = 'text';
+                done();
+            },
+            cancel: function () { clearInterval(tid); typing = null; }
+        };
+        tid = setInterval(function () {
+            if (i >= text.length) { typing.finish(); return; }
+            el.textContent += text[i++];
+            if (i % 8 === 0) scrollOut();
+        }, 24);
+    }
 
     /* --- Game state ------------------------------------------------------ */
 
@@ -208,7 +234,10 @@
                 ['1  2  3 …', 'number keys pick things on a screen'],
                 ['Space', 'gets things going'],
                 ['Enter', 'carry on when the story pauses']] },
-        6: { name: 'Under construction', lines: [
+        6: { name: 'The Journal', cmds: [
+                ['Enter', 'carry on, or skip ahead while text is appearing'],
+                ['(just type)', 'when a screen is waiting for you, type and press Enter']] },
+        7: { name: 'Under construction', lines: [
                 'The rest of the evening is still being built.',
                 'Thank you for dancing.'],
              foot: 'Type restart to start over from the beginning.' }
@@ -330,6 +359,8 @@
 
     function enterStage(n) {
         if (TD) stopTD();
+        if (typing) typing.cancel();
+        G.quiet = false;
         G.stage = n;
         G.st = {};
         G.inv = [];
@@ -353,6 +384,8 @@
     // After a failure: back to the start of the same stage, without the card.
     function retryStage() {
         if (TD) stopTD();
+        if (typing) typing.cancel();
+        G.quiet = false;
         G.st = {};
         G.inv = [];
         terminal(false);
@@ -447,6 +480,7 @@
 
     function handle(raw) {
         if (G.mode === 'title') { beginStage(); return; }
+        if (G.mode === 'typing') { if (typing) typing.finish(); return; }
         if (G.mode === 'pause') {
             var f = G.pending; G.pending = null; G.mode = 'text';
             f();
@@ -462,7 +496,7 @@
             return;
         }
 
-        echo(raw);
+        if (!G.quiet) echo(raw);
         if (G.confirmRestart) {
             G.confirmRestart = false;
             if (c === 'restart' || c === 'yes' || c === 'y') { resetRun(); enterStage(0); return; }
@@ -567,6 +601,7 @@
             if (RE_NEXT.test(t)) {
                 screenSays('next_stage();');
                 G.story.wake = 'otto';
+                G.story.magic = raw.trim().slice(0, 80);
                 pause(function () {
                     terminal(false);
                     say('The face on the screen goes perfectly still. The street seems to fold in on itself, like a page being turned, and the ground comes up gently to meet you.');
@@ -1825,6 +1860,139 @@
                 say('You do feel better. The street is quiet now, and the screen has gone dark. It\'s late. You should probably go home.');
                 pause(function () { enterStage(6); });
             });
+        }
+    };
+
+
+    /* ===================================================================== */
+    /* Stage 6: The Journal                                                   */
+    /* ===================================================================== */
+
+    var SHOP_LINE = {
+        nim: 'I played a coin game against a numismatist, took the last coin, and won a pair of dance shoes.',
+        chomp: 'I played a chocolate game against a chocolatier, made them eat the bitter square, and won a pair of dance shoes.',
+        mastermind: 'I guessed the colors of a row of laces for a lacemaker, and won a pair of dance shoes.'
+    };
+    var DANCE_RHYTHM = {
+        waltz: 'One, two, three. One, two, three. You can almost feel the rise and fall of it.',
+        rumba: 'Slow... quick, quick. Slow... quick, quick. Swaying, and hardly moving from your spot.',
+        mambo: 'Quick, quick, slow. Quick, quick, slow. Sharp and bright, rocking back and forth.'
+    };
+    var NUM_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+                     'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+
+    function journalParts() {
+        var s = G.story, p = s.partner ? s.partner.name : 'my partner';
+        var first = s.wake === 'otto'
+            ? 'Today, after dinner, I met an interesting machine on a wall. Its name was OTTO. I typed "' + (s.magic || 'next level') +
+              '", and it sent me into a pretty fancy city, in the evening.'
+            : 'Today, after dinner, I met an interesting machine on a wall. Its name was OTTO. I got so tired talking to it that I lay down, ' +
+              'and dreamed about a pretty fancy city, in the evening.';
+        return [
+            'Dear journal,\n\n' + first + '\n\n' +
+            'I walked north, down a path that got wilder and scarier, and it brought me to a market. Somehow, it was noon. ' +
+            (SHOP_LINE[s.shop] || SHOP_LINE.nim) + '\n\n' +
+            'Then I found a hotel with infinitely many rooms. I helped the manager give rooms to some infinitely large groups, ' +
+            'and turned away the ones that were too big to count. At the end of the corridor there were two doors and two guards, ' +
+            'and one of them always lied. I asked the right question.\n\n' +
+            'Then I went to a social, and danced a ',
+            ' with ' + p + '.\n\n' +
+            'When I opened my eyes, I was back at the machine. OTTO said I needed a break, and showed me a tower defense game. ' +
+            'It was really hard. I won after ',
+            '.\n\nIt was a long day. Good night.'
+        ];
+    }
+
+    STAGES[6] = {
+        start: function () {
+            G.st = { text: '', wrong: 0 };
+            textMode();
+            say('You had a great dance, and you played some fun games. You should probably go to sleep.');
+            say('You go home, make a cup of tea, and open your laptop to write in your journal, the way you always do at the end of a long day.');
+            pause(function () { STAGES[6].write(0); });
+        },
+
+        // Show the journal on the laptop: everything so far, then type part k.
+        screen: function () {
+            terminal(true);
+            clearOut();
+            out('journal.txt', 'cms-term cms-dim');
+            var j = document.createElement('div');
+            j.className = 'cms-journal';
+            j.innerHTML = '<span></span><span class="cms-cursor" aria-hidden="true">\u2588</span>';
+            outEl.appendChild(j);
+            j.firstChild.textContent = G.st.text;
+            scrollOut();
+            return j.firstChild;
+        },
+
+        write: function (k) {
+            var el = this.screen(), part = journalParts()[k];
+            typewrite(el, part, function () {
+                G.st.text += part;
+                if (k === 0) STAGES[6].stop('dance');
+                else if (k === 1) STAGES[6].stop('tries');
+                else pause(function () {
+                    terminal(false);
+                    say('You save the file, close the laptop, and go to sleep.');
+                    pause(function () { enterStage(7); });
+                });
+            });
+        },
+
+        // The journal stops: you have to remember something.
+        stop: function (what) {
+            var p = G.story.partner ? G.story.partner.name : 'your partner';
+            pause(function () {
+                terminal(false);
+                if (what === 'dance') {
+                    say('Your fingers stop above the keys. What was the dance you danced with ' + p + '?');
+                    say('You remember the music, and the floor, and ' + p + '\'s face when the song ended. But the name of the dance...');
+                } else {
+                    say('Your fingers stop again. How many tries did it take you to win that game?');
+                    say('You remember losing. You remember winning. You try to count.');
+                }
+                pause(function () {
+                    STAGES[6].screen();
+                    G.st.ask = what;
+                    G.st.wrong = 0;
+                    G.quiet = true;
+                    textMode('');
+                    setPrompt('', what === 'dance' ? 'Type the name of the dance' : 'Type the number of tries', 'Enter');
+                });
+            });
+        },
+
+        input: function (c, raw) {
+            var st = G.st, s = G.story;
+            if (!st.ask) { fallback(); return; }
+            // Only your latest guess and thought stay on the screen.
+            outEl.querySelectorAll('.cms-hint').forEach(function (x) { x.remove(); });
+            var guess = '"' + raw.trim() + '"? ';
+            var hint = function (t) { say(guess + t, 'cms-hint'); };
+            if (st.ask === 'dance') {
+                var dance = s.dance || 'waltz', said = c.replace(/^(a|an|the)\s+/, '');
+                if (said === dance) { this.answer(dance, 1); return; }
+                st.wrong++;
+                if (said.length >= 2 && dance.indexOf(said) === 0) hint('Almost. You want the whole word.');
+                else if (st.wrong >= 4) hint('No... Was it a waltz, a rumba, or a mambo?');
+                else if (st.wrong >= 2) hint('No... You hum the beat to yourself. ' + DANCE_RHYTHM[dance]);
+                else hint('No, that wasn\'t it.');
+                return;
+            }
+            var n = /^\d+$/.test(c) ? +c : NUM_WORDS.indexOf(c.replace(/\s+(tries|try|times|time)$/, ''));
+            if (/^\d+\s+(tries|try|times|time)$/.test(c)) n = parseInt(c, 10);
+            var want = s.tdTries || 1;
+            if (n === want) { this.answer(String(n) + (n === 1 ? ' try' : ' tries'), 2); return; }
+            if (n < 0 || isNaN(n)) hint('Just the number.');
+            else hint(n < want ? 'No, it took more tries than that.' : 'No, it was fewer than that.');
+        },
+
+        answer: function (word, next) {
+            G.st.ask = null;
+            G.quiet = false;
+            G.st.text += word;
+            this.write(next);
         }
     };
 

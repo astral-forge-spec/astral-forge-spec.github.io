@@ -944,3 +944,10 @@ a.more:hover::before {
   .cms-keys { grid-template-columns: repeat(2, 6px); margin-left: 2px; }
   .cms-keys i { width: 6px; height: 6px; }
 }
+
+/* Stage 6: the journal on your laptop */
+.cms-out .cms-dim { opacity: 0.55; }
+.cms-journal { white-space: pre-wrap; margin-bottom: 0.9em; }
+.cms-cursor { margin-left: 1px; animation: cms-blink 1s steps(1) infinite; }
+@keyframes cms-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cms-cursor { animation: none; } }
